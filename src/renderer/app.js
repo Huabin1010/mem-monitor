@@ -54,6 +54,12 @@ const els = {
   btnUpdateDownload: $('btnUpdateDownload'),
   btnUpdateDismiss: $('btnUpdateDismiss'),
   pillScaleSeg: $('pillScaleSeg'),
+  btnClean: $('btnClean'),
+  reclaimNote: $('reclaimNote'),
+  reclaimConfirm: $('reclaimConfirm'),
+  btnQuickClean: $('btnQuickClean'),
+  btnDeepClean: $('btnDeepClean'),
+  btnCleanCancel: $('btnCleanCancel'),
 };
 
 let stats = null;
@@ -71,6 +77,9 @@ let dismissedUpdateVersion = null;
 let activeTab = 'clean';
 let lastChartData = { usage: [], cache: [] };
 let chartPaletteCache = null;
+let reclaimStatus = null;
+let reclaimBusy = false;
+let reclaimNoteTimer = 0;
 const iconUrls = new Map();
 
 const DRAG_THRESHOLD = 4;
@@ -112,6 +121,8 @@ function applyStaticI18n() {
     time: new Date().toLocaleTimeString(i18n.locale, { hour12: false }),
   });
   syncUpdateUI();
+  if (els.reclaimNote) delete els.reclaimNote.dataset.tone;
+  syncReclaimUI();
 }
 
 function applyI18n(payload) {
@@ -595,6 +606,97 @@ function bindDrag() {
   });
 }
 
+function syncReclaimUI() {
+  if (!els.btnClean) return;
+  const available = reclaimStatus
+    ? reclaimStatus.session.available || reclaimStatus.system.available
+    : true;
+  els.btnClean.disabled = reclaimBusy || !available;
+  if (!reclaimBusy) {
+    els.btnClean.title = available ? t('reclaim.actionTitle') : t('reclaim.error.unsupported');
+  }
+}
+
+function setReclaimNote(text, tone) {
+  if (!els.reclaimNote) return;
+  els.reclaimNote.textContent = text;
+  if (tone) {
+    els.reclaimNote.dataset.tone = tone;
+  } else {
+    delete els.reclaimNote.dataset.tone;
+  }
+}
+
+function flashReclaimNote(text, tone) {
+  if (!els.reclaimNote) return;
+  clearTimeout(reclaimNoteTimer);
+  setReclaimNote(text, tone);
+  reclaimNoteTimer = setTimeout(() => {
+    reclaimNoteTimer = 0;
+    setReclaimNote(t('reclaim.note'));
+  }, 15000);
+}
+
+async function openReclaimConfirm() {
+  if (!els.reclaimConfirm) return;
+  try {
+    if (api.getReclaimStatus) reclaimStatus = await api.getReclaimStatus();
+  } catch (error) {
+    console.error('Reclaim status failed:', error);
+  }
+  const quickOk = !reclaimStatus || reclaimStatus.session.available;
+  const deepOk = Boolean(reclaimStatus && reclaimStatus.system.available);
+  const agentOk = Boolean(reclaimStatus && reclaimStatus.system.available && reclaimStatus.system.agent);
+  if (els.btnQuickClean) els.btnQuickClean.disabled = !quickOk;
+  if (els.btnDeepClean) {
+    els.btnDeepClean.disabled = !deepOk || !agentOk;
+    if (deepOk && !agentOk) {
+      els.btnDeepClean.title = t('reclaim.error.noagent');
+    } else {
+      els.btnDeepClean.removeAttribute('title');
+    }
+  }
+  els.reclaimConfirm.hidden = false;
+}
+
+function closeReclaimConfirm() {
+  if (els.reclaimConfirm) els.reclaimConfirm.hidden = true;
+}
+
+async function runReclaim(mode) {
+  if (reclaimBusy) return;
+  reclaimBusy = true;
+  closeReclaimConfirm();
+  setReclaimNote(t(mode === 'system' ? 'reclaim.busy.system' : 'reclaim.busy'));
+  syncReclaimUI();
+  try {
+    const result = (await api.reclaimCache(mode)) || { ok: false, error: 'failed' };
+    if (result.ok) {
+      const vars = {
+        size: fmtBytes(result.released || 0),
+        delta: fmtBytes(result.availableGain || 0),
+      };
+      const key = result.empty
+        ? 'reclaim.result.empty'
+        : result.partial
+          ? 'reclaim.result.partial'
+          : 'reclaim.result';
+      flashReclaimNote(t(key, vars), 'ok');
+    } else {
+      flashReclaimNote(
+        t(`reclaim.error.${result.error || 'failed'}`, { seconds: result.retryAfter || 30 }),
+        'error'
+      );
+    }
+  } catch (error) {
+    console.error('Reclaim failed:', error);
+    flashReclaimNote(t('reclaim.error.failed'), 'error');
+  } finally {
+    reclaimBusy = false;
+    syncReclaimUI();
+  }
+}
+
 function bindEvents() {
   bindDrag();
   els.pill.addEventListener('keydown', (event) => {
@@ -606,6 +708,20 @@ function bindEvents() {
   $('btnCollapse').addEventListener('click', () => api.setMode('collapsed', false));
   $('btnRefresh').addEventListener('click', () => api.refresh());
   $('btnResetPos').addEventListener('click', () => api.resetPosition());
+
+  if (els.btnClean) els.btnClean.addEventListener('click', () => openReclaimConfirm());
+  if (els.btnCleanCancel) els.btnCleanCancel.addEventListener('click', closeReclaimConfirm);
+  if (els.btnQuickClean) {
+    els.btnQuickClean.addEventListener('click', () => runReclaim('session'));
+  }
+  if (els.btnDeepClean) {
+    els.btnDeepClean.addEventListener('click', () => runReclaim('system'));
+  }
+  if (els.reclaimConfirm) {
+    els.reclaimConfirm.addEventListener('click', (event) => {
+      if (event.target === els.reclaimConfirm) closeReclaimConfirm();
+    });
+  }
 
   els.tabs.addEventListener('click', (event) => {
     const tab = event.target.closest('.tab');
@@ -694,7 +810,12 @@ function bindEvents() {
   );
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && els.body.classList.contains('mode-expanded')) {
+    if (event.key !== 'Escape') return;
+    if (els.reclaimConfirm && !els.reclaimConfirm.hidden) {
+      closeReclaimConfirm();
+      return;
+    }
+    if (els.body.classList.contains('mode-expanded')) {
       if (dragState) endDrag(null, true);
       api.setMode('collapsed', false);
     }
@@ -740,18 +861,21 @@ async function init() {
   if (tabParam === 'clean' || tabParam === 'system') setTab(tabParam);
 
   try {
-    const [i18nData, remoteConfig, initial, autostart, updateData] = await Promise.all([
+    const [i18nData, remoteConfig, initial, autostart, updateData, reclaimData] = await Promise.all([
       api.getI18n ? api.getI18n() : null,
       api.getConfig(),
       api.getStats(),
       api.getAutostart(),
       api.getUpdate ? api.getUpdate() : null,
+      api.getReclaimStatus ? api.getReclaimStatus() : null,
     ]);
     if (i18nData) applyI18n(i18nData);
     if (remoteConfig) config = { ...config, ...remoteConfig };
     els.optAutostart.checked = Boolean(autostart);
     if (updateData) applyUpdate(updateData);
+    if (reclaimData) reclaimStatus = reclaimData;
     syncSwitches();
+    syncReclaimUI();
     if (initial) render(initial);
   } catch (error) {
     console.error('Initialization failed:', error);

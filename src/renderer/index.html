@@ -78,9 +78,9 @@
             <div class="reclaim-copy">
               <span data-i18n="reclaim.title">Reclaimable cache</span>
               <strong id="reclaimValue">--</strong>
-              <small data-i18n="reclaim.note">Cleanup is not available yet — preview only</small>
+              <small id="reclaimNote" data-i18n="reclaim.note">Frees file cache only — no app is closed</small>
             </div>
-            <button class="clean-btn" id="btnClean" type="button" disabled data-i18n="reclaim.action" data-i18n-title="reclaim.actionTitle" title="Cleanup is not available yet">Clean</button>
+            <button class="clean-btn" id="btnClean" type="button" data-i18n="reclaim.action" data-i18n-title="reclaim.actionTitle" title="Reclaim file cache">Clean</button>
           </div>
 
           <div class="section-head">
@@ -211,6 +211,24 @@
           <button class="ghost" id="btnRefresh" type="button" data-i18n="foot.refresh">Refresh</button>
         </div>
       </footer>
+
+      <div class="reclaim-confirm" id="reclaimConfirm" hidden>
+        <div class="reclaim-dialog" role="dialog" aria-modal="true" aria-labelledby="reclaimConfirmTitle">
+          <h3 id="reclaimConfirmTitle" data-i18n="reclaim.confirm.title">Reclaim file cache?</h3>
+          <p data-i18n="reclaim.confirm.body">Only reusable file cache is dropped. No app, window or process is closed, and data held in memory is untouched.</p>
+          <div class="reclaim-options">
+            <button class="reclaim-option is-primary" id="btnQuickClean" type="button">
+              <span data-i18n="reclaim.confirm.quick">Quick clean</span>
+              <small data-i18n="reclaim.confirm.quickHint">Your session only · no password</small>
+            </button>
+            <button class="reclaim-option" id="btnDeepClean" type="button">
+              <span data-i18n="reclaim.confirm.deep">Deep clean</span>
+              <small data-i18n="reclaim.confirm.deepHint">System-wide page cache · asks for admin rights</small>
+            </button>
+          </div>
+          <button class="reclaim-cancel" id="btnCleanCancel" type="button" data-i18n="reclaim.confirm.cancel">Cancel</button>
+        </div>
+      </div>
     </section>
   </div>
 

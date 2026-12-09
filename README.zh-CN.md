@@ -22,6 +22,7 @@
 ## 为什么选择 Memory Monitor？
 
 - **看压力，而不只是百分比。** 读取 Linux PSI（`/proc/pressure/memory`），区分「缓存占满但系统很轻松」和「系统真的开始吃紧」，悬浮球相应显示绿 / 橙 / 红。
+- **清理缓存，不关应用。** 快速清理直接回收当前用户会话的文件缓存，无需密码；深度清理通过 polkit 授权丢弃全系统页缓存。两者都只丢弃可再生成的缓存，不会关闭或结束任何应用。
 - **不需要 root、守护进程或额外仪表盘。** 后台读取 `/proc`，以当前用户安装，没有需要启用的服务，也没有启动前必须完成的配置。
 - **直接告诉你谁在占内存。** 按应用聚合所有子进程，一个开了 34 个渲染进程的浏览器只显示一行。
 - **和桌面风格一致。** 支持浅色、深色与跟随系统；在「跟随系统」模式下，桌面切换配色时面板会实时变色，无需重启。
@@ -67,7 +68,11 @@
 - **更新检查**：每天检查一次 GitHub 上的新版本，发现更新时在面板顶部显示下载入口；不会静默下载或安装，点击后打开 Release 页面。可在「系统功能 → 自动检查更新」中关闭（配置项 `checkUpdates`），面板或托盘菜单中的手动检查始终可用
 - **过渡动画**：展开 / 收起时窗口平滑缩放，面板内容淡入淡出，悬浮球收起后轻微弹入
 - **托盘菜单**：打开 / 收起面板、检查更新、退出
-- **清理功能尚未实现**：当前只做占位展示，按钮为禁用状态
+- **安全的缓存回收**：点击「清理」会弹出确认层，提供两级选择
+  - `快速清理`：写入当前会话的 cgroup v2 `memory.reclaim`，无需密码；按 64 MiB 分块，一旦发现匿名内存开始被换出就立即停止
+  - `深度清理`：通过一个小型 polkit 授权助手写入 `drop_caches=1`，只清全系统页缓存；只有在检测到授权代理时才可用
+
+  两级清理都只处理页缓存：不会关闭、重启或结束任何应用，并有 30 秒冷却防止连续点击
 
 ## 环境要求
 
@@ -108,6 +113,7 @@ npm start
 | --- | --- |
 | 展开 / 收起 | 点击悬浮球，或按 `Ctrl+Shift+M` |
 | 移动组件 | 拖动悬浮球或面板标题栏 |
+| 回收缓存 | 「清理释放」→「清理」→「快速清理」/「深度清理」 |
 | 调整悬浮球大小 | 「系统功能」→「悬浮球大小」，或按住 `Ctrl` 在悬浮球上滚动 |
 | 切换主题 | 「系统功能」→「主题」→「跟随系统」/「浅色」/「深色」 |
 | 检查更新 | 「系统功能」→「立即检查」，或托盘菜单 |
@@ -181,10 +187,12 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
 ```
 mem-monitor/
 ├── bin/mem-monitor               # 启动包装脚本（注入 XWayland 环境变量）
+├── bin/reclaim-cache             # 仅 root 运行的 drop_caches 助手
 ├── install.sh                    # Release 压缩包使用的当前用户安装脚本
 ├── src/
 │   ├── main.js                   # 窗口定位、托盘、IPC、开机自启
 │   ├── metrics.js                # /proc 指标采集与进程聚合
+│   ├── reclaim.js                # cgroup 回收、Swap 守卫与 polkit 调用
 │   ├── icons.js                  # .desktop / 图标主题解析与图标缓存
 │   ├── locales.js                # en-US / zh-CN / zh-TW 文案字典
 │   ├── updates.js                # GitHub Release 查询与版本比较
@@ -204,11 +212,11 @@ mem-monitor/
 - Wayland 桌面依赖 XWayland；纯 Wayland 且无 XWayland 的环境无法强制窗口位置
 - 为规避部分 NVIDIA/Mesa 驱动导致的 GPU 进程崩溃，应用关闭了硬件加速，2D 界面使用软件渲染
 - 托盘图标在 GNOME 上需要 AppIndicator 扩展（Ubuntu 默认启用）
-- 清理页缓存功能尚未实现，按钮为禁用状态
+- 深度清理需要系统里存在正在运行的 polkit 授权代理（GNOME Shell 与 KDE 自带）；没有代理时该选项会禁用
+- 正在被读写的页面可能被内核保留，因此实际释放量与面板显示的可回收缓存可能相差较大
 
 ## 后续计划
 
-- 清理释放：实现页缓存回收（需要 root / polkit 授权）并展示释放前后对比
 - 应用级操作：查看进程详情、结束占用异常的进程（带二次确认）
 - 趋势历史落盘与高占用通知
 
@@ -219,6 +227,7 @@ mem-monitor/
 ```bash
 node --check src/main.js
 node --check src/metrics.js
+node --check src/reclaim.js
 node --check src/locales.js
 node --check src/updates.js
 node --check src/preload.js
@@ -231,6 +240,7 @@ node --check src/renderer/app.js
 MEM_MONITOR_MODE=collapsed MEM_MONITOR_SNAPSHOT=/tmp/pill.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
 MEM_MONITOR_SNAPSHOT=/tmp/panel.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
 MEM_MONITOR_TAB=system MEM_MONITOR_SNAPSHOT=/tmp/system.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
+MEM_MONITOR_SNAPSHOT_CLEAN=1 MEM_MONITOR_SNAPSHOT=/tmp/reclaim.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
 ```
 
 README 横幅与功能图解由应用截图自动排版生成：

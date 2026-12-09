@@ -24,6 +24,9 @@ Click the pill to expand a panel with per-app rankings, a 60-second trend and sy
 - **Pressure, not just a percentage.** Uses Linux PSI (`/proc/pressure/memory`)
   to tell the difference between a full page cache and a system that is actually
   struggling, and colors the pill green, orange or red.
+- **Frees cache without closing apps.** Quick clean reclaims your session's file
+  cache with no password; deep clean drops system-wide page cache through polkit.
+  Both only discard re-readable cache — no application is closed or killed.
 - **No root, no daemon, no dashboard.** It reads `/proc` in the background and
   installs per user. There is no service to enable and nothing to configure
   before first launch.
@@ -95,7 +98,16 @@ The widget stays above other windows and restores its position on the next launc
   panel or the tray menu.
 - **Smooth transitions** — window scaling, panel fade and a subtle pill bounce.
 - **Tray menu** — open / collapse the panel, check for updates and quit.
-- **Reclaim is a preview** — the cleanup action is intentionally disabled for now.
+- **Safe cache reclaim** — `Clean` opens a confirmation with two levels:
+  - `Quick clean` writes to your session's cgroup v2 `memory.reclaim`. It needs
+    no password, works in 64 MiB steps and stops if anonymous memory starts being
+    swapped out.
+  - `Deep clean` drops system-wide page cache (`drop_caches=1`) through a small
+    polkit-authorized helper. It is offered only when an authentication agent is
+    running.
+
+  Both levels touch page cache only: no app is closed, restarted or killed, and
+  a 30-second cooldown prevents repeated clicks.
 
 ## Requirements
 
@@ -145,6 +157,7 @@ npm start
 | --- | --- |
 | Expand / collapse | Click the pill, or press `Ctrl+Shift+M` |
 | Move the widget | Drag the pill or the panel header |
+| Reclaim cache | `Clean` in the `Reclaim` tab → `Quick clean` / `Deep clean` |
 | Resize the pill | `System` → `Pill size`, or `Ctrl` + scroll on the pill |
 | Change theme | `System` → `Theme` → `System default` / `Light` / `Dark` |
 | Check for updates | `System` → `Check now`, or the tray menu |
@@ -237,10 +250,12 @@ Notes:
 ```
 mem-monitor/
 ├── bin/mem-monitor               # launcher (sets XWayland environment variables)
+├── bin/reclaim-cache             # root-only helper that writes drop_caches
 ├── install.sh                    # per-user installer used by release tarballs
 ├── src/
 │   ├── main.js                   # window placement, tray, IPC, autostart
 │   ├── metrics.js                # /proc sampling and process aggregation
+│   ├── reclaim.js                # cgroup reclaim, swap guard, polkit helper
 │   ├── icons.js                  # .desktop / icon-theme resolution and cache
 │   ├── locales.js                # en-US / zh-CN / zh-TW dictionaries
 │   ├── updates.js                # GitHub release lookup and version comparison
@@ -264,11 +279,13 @@ mem-monitor/
   NVIDIA/Mesa setups; the 2D UI uses software rendering.
 - The tray icon needs the AppIndicator extension on GNOME. The pill and shortcut
   still work if the tray is unavailable.
-- Reclaiming page cache is not implemented yet; the button is disabled.
+- Deep clean needs a running polkit authentication agent (GNOME Shell and KDE
+  provide one). Without an agent the option is disabled. Pages that are being
+  read or written right now may be kept by the kernel, so released amounts vary
+  and can be much smaller than the displayed reclaimable total.
 
 ## Roadmap
 
-- Implement cache reclaim (root / polkit authorization) with a before/after view.
 - Per-app actions: inspect processes and kill abnormal consumers with confirmation.
 - Persist history and send high-usage notifications.
 
@@ -280,6 +297,7 @@ English. Before submitting, run:
 ```bash
 node --check src/main.js
 node --check src/metrics.js
+node --check src/reclaim.js
 node --check src/locales.js
 node --check src/updates.js
 node --check src/preload.js
@@ -292,6 +310,7 @@ Screenshots can be regenerated without touching a running instance:
 MEM_MONITOR_MODE=collapsed MEM_MONITOR_SNAPSHOT=/tmp/pill.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
 MEM_MONITOR_SNAPSHOT=/tmp/panel.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
 MEM_MONITOR_TAB=system MEM_MONITOR_SNAPSHOT=/tmp/system.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
+MEM_MONITOR_SNAPSHOT_CLEAN=1 MEM_MONITOR_SNAPSHOT=/tmp/reclaim.png MEM_MONITOR_SNAPSHOT_EXIT=1 ./bin/mem-monitor
 ```
 
 The README banners and annotated feature graphics are generated from the app

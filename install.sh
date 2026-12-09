@@ -33,7 +33,7 @@ tar -C "$ROOT" \
   --exclude=./tmp \
   -cf - . | tar -C "$TARGET" -xf -
 
-chmod +x "$TARGET/bin/mem-monitor"
+chmod +x "$TARGET/bin/mem-monitor" "$TARGET/bin/reclaim-cache"
 (
   cd "$TARGET"
   if [[ -f package-lock.json ]]; then

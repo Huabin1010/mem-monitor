@@ -19,12 +19,16 @@ const { sample } = require('./metrics');
 const { resolveLocale, translate, LOCALES } = require('./locales');
 const { resolveProcessIcon } = require('./icons');
 const { fetchLatestRelease, isNewerVersion } = require('./updates');
+const { reclaim, capabilities } = require('./reclaim');
 
 const ROOT = path.join(__dirname, '..');
 const GITHUB_REPO = 'Huabin1010/mem-monitor';
 const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
 const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_START_DELAY_MS = 6000;
+const RECLAIM_COOLDOWN_MS = 30 * 1000;
+let lastReclaimAt = 0;
+let reclaimInFlight = false;
 
 // Older builds used the Chinese product name for the userData folder. Carry
 // settings over to the English folder on first launch so existing users keep
@@ -840,6 +844,25 @@ function runSnapshot() {
       }
       setTimeout(async () => {
         try {
+          const click = async (selector) => {
+            try {
+              await win.webContents.executeJavaScript(
+                `document.querySelector(${JSON.stringify(selector)})?.click();`
+              );
+            } catch (error) {
+              console.error('snapshot click failed:', selector, error);
+            }
+          };
+          if (process.env.MEM_MONITOR_SNAPSHOT_CLEAN === '1') {
+            await click('#btnClean');
+            await new Promise((resolve) => setTimeout(resolve, 400));
+          }
+          if (process.env.MEM_MONITOR_SNAPSHOT_RECLAIM) {
+            await click(
+              process.env.MEM_MONITOR_SNAPSHOT_RECLAIM === 'system' ? '#btnDeepClean' : '#btnQuickClean'
+            );
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+          }
           const image = await win.webContents.capturePage();
           fs.writeFileSync(process.env.MEM_MONITOR_SNAPSHOT, image.toPNG());
           console.log('snapshot written:', process.env.MEM_MONITOR_SNAPSHOT);
@@ -876,6 +899,28 @@ ipcMain.handle('set-autostart', (_event, enabled) => {
 ipcMain.handle('get-update', () => updatePayload());
 ipcMain.handle('check-updates', () => checkForUpdates({ manual: true }));
 ipcMain.handle('open-release', (_event, url) => openReleasePage(url));
+ipcMain.handle('get-reclaim-status', () => capabilities());
+ipcMain.handle('reclaim-cache', async (_event, mode) => {
+  if (reclaimInFlight) return { ok: false, error: 'busy' };
+  const remaining = RECLAIM_COOLDOWN_MS - (Date.now() - lastReclaimAt);
+  if (lastReclaimAt && remaining > 0) {
+    return { ok: false, error: 'cooldown', retryAfter: Math.ceil(remaining / 1000) };
+  }
+  reclaimInFlight = true;
+  try {
+    const result = await reclaim(mode);
+    if (result.ok) {
+      lastReclaimAt = Date.now();
+      tick();
+    }
+    return result;
+  } catch (error) {
+    console.error('Cache reclaim failed:', error);
+    return { ok: false, error: 'failed' };
+  } finally {
+    reclaimInFlight = false;
+  }
+});
 
 app.on('second-instance', () => {
   setMode('expanded');
