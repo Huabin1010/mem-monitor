@@ -46,6 +46,7 @@ const BUNDLED_ICONS = {
   typescript: 'typescript.svg',
   tsserver: 'typescript.svg',
   'typescript-server': 'typescript.svg',
+  vinext: 'vinext.png',
 };
 
 // 进程名与桌面图标名不一致时的补充映射
@@ -297,6 +298,10 @@ function candidateNames(proc) {
 
     for (const alias of ALIASES[base] || ALIASES[stripped] || []) {
       if (!names.includes(alias)) names.push(alias);
+    }
+
+    if ((base.startsWith('qemu-system') || base === 'qemu-kvm') && !names.includes('qemu')) {
+      names.push('qemu');
     }
   };
 
