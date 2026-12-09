@@ -44,14 +44,33 @@ const els = {
   optAutoCollapse: $('optAutoCollapse'),
   optAutostart: $('optAutostart'),
   optLanguage: $('optLanguage'),
+  optTheme: $('optTheme'),
+  optCheckUpdates: $('optCheckUpdates'),
+  btnCheckUpdate: $('btnCheckUpdate'),
+  updateBar: $('updateBar'),
+  updateTitle: $('updateTitle'),
+  updateText: $('updateText'),
+  updateHint: $('updateHint'),
+  btnUpdateDownload: $('btnUpdateDownload'),
+  btnUpdateDismiss: $('btnUpdateDismiss'),
   pillScaleSeg: $('pillScaleSeg'),
 };
 
 let stats = null;
-let config = { autoCollapse: true, alertEnabled: true, pillScale: 1.2, language: 'auto' };
+let config = {
+  autoCollapse: true,
+  alertEnabled: true,
+  pillScale: 1.2,
+  language: 'auto',
+  theme: 'auto',
+  checkUpdates: true,
+};
 let i18n = { locale: 'en-US', dict: {} };
+let updateState = { status: 'idle', currentVersion: '', latestVersion: null, enabled: true };
+let dismissedUpdateVersion = null;
 let activeTab = 'clean';
 let lastChartData = { usage: [], cache: [] };
+let chartPaletteCache = null;
 const iconUrls = new Map();
 
 const DRAG_THRESHOLD = 4;
@@ -92,6 +111,7 @@ function applyStaticI18n() {
   els.footInfo.textContent = t('foot.info', {
     time: new Date().toLocaleTimeString(i18n.locale, { hour12: false }),
   });
+  syncUpdateUI();
 }
 
 function applyI18n(payload) {
@@ -100,6 +120,81 @@ function applyI18n(payload) {
   nf1 = createNumberFormat(i18n.locale);
   applyStaticI18n();
   if (stats) render(stats);
+}
+
+function applyTheme(payload) {
+  const theme = payload && typeof payload === 'object' ? payload.theme : payload;
+  if (theme !== 'light' && theme !== 'dark') return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+  chartPaletteCache = null;
+  if (els.body.classList.contains('mode-expanded')) drawChart(lastChartData);
+}
+
+function chartColors() {
+  if (chartPaletteCache) return chartPaletteCache;
+  const styles = getComputedStyle(document.documentElement);
+  const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+  chartPaletteCache = {
+    grid: read('--chart-grid', '#eaeef6'),
+    marker: read('--chart-marker', '#ffffff'),
+    alertLine: read('--chart-85', 'rgba(229, 72, 77, 0.32)'),
+    alertText: read('--chart-85-text', 'rgba(229, 72, 77, 0.55)'),
+    fillTop: read('--chart-fill-top', 'rgba(79, 125, 249, 0.26)'),
+    fillBottom: read('--chart-fill-bottom', 'rgba(124, 92, 240, 0.02)'),
+    usageStart: read('--chart-usage-1', '#4f7df9'),
+    usageEnd: read('--chart-usage-2', '#7c5cf0'),
+    cache: read('--chart-cache', 'rgba(52, 195, 143, 0.9)'),
+  };
+  return chartPaletteCache;
+}
+
+function syncUpdateUI() {
+  if (!els.updateHint) return;
+  const status = updateState.status;
+  const version = updateState.latestVersion || '';
+  const showBanner = status === 'available' && Boolean(version) && version !== dismissedUpdateVersion;
+
+  if (els.updateBar) {
+    els.updateBar.hidden = !showBanner;
+    if (showBanner) {
+      els.updateTitle.textContent = t('update.available', { version });
+      els.updateText.textContent = t('update.current', {
+        version: updateState.currentVersion || '',
+      });
+    }
+  }
+
+  let hintKey = 'settings.updates.hint';
+  const hintVars = {};
+  if (status === 'available') {
+    hintKey = 'update.hint.available';
+    hintVars.version = version;
+  } else if (status === 'checking') {
+    hintKey = 'update.hint.checking';
+  } else if (status === 'error') {
+    hintKey = 'update.hint.error';
+  } else if (!config.checkUpdates) {
+    hintKey = 'update.hint.disabled';
+  } else if (status === 'up-to-date') {
+    hintKey = 'update.hint.upToDate';
+    hintVars.version = updateState.currentVersion || '';
+  }
+  els.updateHint.textContent = t(hintKey, hintVars);
+
+  if (els.btnCheckUpdate) {
+    const checking = status === 'checking';
+    els.btnCheckUpdate.disabled = checking;
+    els.btnCheckUpdate.textContent = checking
+      ? t('settings.updates.checking')
+      : t('settings.updates.check');
+  }
+}
+
+function applyUpdate(payload) {
+  if (!payload) return;
+  updateState = { ...updateState, ...payload };
+  syncUpdateUI();
 }
 
 function bytesToGb(bytes) {
@@ -301,8 +396,9 @@ function drawChart(data) {
   const yFor = (value) => padTop + plotH * (1 - Math.max(0, Math.min(100, value)) / 100);
   const points = 60;
   const xFor = (index) => (index / (points - 1)) * w;
+  const colors = chartColors();
 
-  ctx.strokeStyle = '#eaeef6';
+  ctx.strokeStyle = colors.grid;
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 4]);
   for (const value of [25, 50, 75]) {
@@ -314,14 +410,14 @@ function drawChart(data) {
   }
   ctx.setLineDash([]);
 
-  ctx.strokeStyle = 'rgba(229, 72, 77, 0.32)';
+  ctx.strokeStyle = colors.alertLine;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
   ctx.moveTo(0, yFor(85));
   ctx.lineTo(w, yFor(85));
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(229, 72, 77, 0.55)';
+  ctx.fillStyle = colors.alertText;
   ctx.font = '600 8px "Noto Sans CJK SC", Ubuntu, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText('85%', w - 1, yFor(85) - 3);
@@ -341,7 +437,7 @@ function drawChart(data) {
   if (cache.length > 1) {
     ctx.beginPath();
     traceSmooth(ctx, cache);
-    ctx.strokeStyle = 'rgba(52, 195, 143, 0.9)';
+    ctx.strokeStyle = colors.cache;
     ctx.lineWidth = 1.8;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -350,8 +446,8 @@ function drawChart(data) {
 
   if (usage.length > 1) {
     const fill = ctx.createLinearGradient(0, padTop, 0, h);
-    fill.addColorStop(0, 'rgba(79, 125, 249, 0.26)');
-    fill.addColorStop(1, 'rgba(124, 92, 240, 0.02)');
+    fill.addColorStop(0, colors.fillTop);
+    fill.addColorStop(1, colors.fillBottom);
     ctx.beginPath();
     traceSmooth(ctx, usage);
     ctx.lineTo(usage[usage.length - 1].x, h);
@@ -361,8 +457,8 @@ function drawChart(data) {
     ctx.fill();
 
     const stroke = ctx.createLinearGradient(0, 0, w, 0);
-    stroke.addColorStop(0, '#4f7df9');
-    stroke.addColorStop(1, '#7c5cf0');
+    stroke.addColorStop(0, colors.usageStart);
+    stroke.addColorStop(1, colors.usageEnd);
     ctx.beginPath();
     traceSmooth(ctx, usage);
     ctx.strokeStyle = stroke;
@@ -376,10 +472,10 @@ function drawChart(data) {
   if (lastUsage) {
     ctx.beginPath();
     ctx.arc(lastUsage.x, lastUsage.y, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = colors.marker;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#4f7df9';
+    ctx.strokeStyle = colors.usageStart;
     ctx.stroke();
   }
 
@@ -387,7 +483,7 @@ function drawChart(data) {
   if (lastCache) {
     ctx.beginPath();
     ctx.arc(lastCache.x, lastCache.y, 2.4, 0, Math.PI * 2);
-    ctx.fillStyle = '#34c38f';
+    ctx.fillStyle = colors.cache;
     ctx.fill();
   }
 }
@@ -405,11 +501,14 @@ function syncSwitches() {
   els.optAlert.checked = Boolean(config.alertEnabled);
   els.optAutoCollapse.checked = Boolean(config.autoCollapse);
   if (els.optLanguage) els.optLanguage.value = config.language || 'auto';
+  if (els.optTheme) els.optTheme.value = config.theme || 'auto';
+  if (els.optCheckUpdates) els.optCheckUpdates.checked = Boolean(config.checkUpdates);
   applyPillScale(config.pillScale);
   if (stats) {
     const percent = Math.round(stats.mem.percent);
     els.body.classList.toggle('alert-on', Boolean(config.alertEnabled) && percent >= 85);
   }
+  syncUpdateUI();
 }
 
 function beginDrag(event, clickable) {
@@ -541,6 +640,46 @@ function bindEvents() {
     });
   }
 
+  if (els.optTheme) {
+    els.optTheme.addEventListener('change', async () => {
+      config = await api.setConfig('theme', els.optTheme.value);
+      syncSwitches();
+    });
+  }
+
+  if (els.optCheckUpdates) {
+    els.optCheckUpdates.addEventListener('change', async () => {
+      config = await api.setConfig('checkUpdates', els.optCheckUpdates.checked);
+      syncSwitches();
+    });
+  }
+
+  if (els.btnCheckUpdate) {
+    els.btnCheckUpdate.addEventListener('click', async () => {
+      els.btnCheckUpdate.disabled = true;
+      els.btnCheckUpdate.textContent = t('settings.updates.checking');
+      try {
+        applyUpdate(await api.checkUpdates());
+      } catch (error) {
+        console.error('Update check failed:', error);
+        applyUpdate({ status: 'error' });
+      }
+    });
+  }
+
+  if (els.btnUpdateDownload) {
+    els.btnUpdateDownload.addEventListener('click', () => {
+      api.openReleasePage(updateState.releaseUrl);
+    });
+  }
+
+  if (els.btnUpdateDismiss) {
+    els.btnUpdateDismiss.addEventListener('click', () => {
+      dismissedUpdateVersion = updateState.latestVersion || null;
+      syncUpdateUI();
+    });
+  }
+
   els.pill.addEventListener(
     'wheel',
     async (event) => {
@@ -570,6 +709,8 @@ function bindEvents() {
   api.onMode((mode) => applyMode(mode));
   api.onAnim((payload) => applyAnim(payload));
   api.onI18n((payload) => applyI18n(payload));
+  api.onTheme((payload) => applyTheme(payload));
+  api.onUpdate((payload) => applyUpdate(payload));
   api.onIcons((icons) => {
     if (!icons || typeof icons !== 'object') return;
     let changed = false;
@@ -599,15 +740,17 @@ async function init() {
   if (tabParam === 'clean' || tabParam === 'system') setTab(tabParam);
 
   try {
-    const [i18nData, remoteConfig, initial, autostart] = await Promise.all([
+    const [i18nData, remoteConfig, initial, autostart, updateData] = await Promise.all([
       api.getI18n ? api.getI18n() : null,
       api.getConfig(),
       api.getStats(),
       api.getAutostart(),
+      api.getUpdate ? api.getUpdate() : null,
     ]);
     if (i18nData) applyI18n(i18nData);
     if (remoteConfig) config = { ...config, ...remoteConfig };
     els.optAutostart.checked = Boolean(autostart);
+    if (updateData) applyUpdate(updateData);
     syncSwitches();
     if (initial) render(initial);
   } catch (error) {

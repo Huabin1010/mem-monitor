@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
   <title>Memory Monitor</title>
+  <script src="theme-init.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="mode-collapsed" data-pressure="low">
@@ -38,6 +39,17 @@
           </button>
         </div>
       </header>
+
+      <div class="update-bar" id="updateBar" hidden>
+        <div class="update-copy">
+          <strong id="updateTitle"></strong>
+          <span id="updateText"></span>
+        </div>
+        <button class="update-btn" id="btnUpdateDownload" type="button" data-i18n="update.download">Download</button>
+        <button class="update-close" id="btnUpdateDismiss" type="button" data-i18n-title="update.dismiss" data-i18n-aria="update.dismiss" title="Dismiss update notice">
+          <svg viewBox="0 0 16 16" fill="none"><path d="m4.5 4.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
+      </div>
 
       <nav class="tabs" id="tabs">
         <button class="tab is-active" data-tab="clean" type="button" data-i18n="tab.clean">Reclaim</button>
@@ -167,6 +179,27 @@
               <option value="zh-TW">繁體中文</option>
               <option value="en-US">English</option>
             </select>
+          </div>
+          <div class="switch-row">
+            <div class="switch-copy">
+              <span data-i18n="settings.theme">Theme</span>
+              <small data-i18n="settings.theme.hint">Follows the system theme by default</small>
+            </div>
+            <select class="select" id="optTheme" data-i18n-aria="settings.theme" aria-label="Theme">
+              <option value="auto" data-i18n="theme.auto">System default</option>
+              <option value="light" data-i18n="theme.light">Light</option>
+              <option value="dark" data-i18n="theme.dark">Dark</option>
+            </select>
+          </div>
+          <div class="switch-row">
+            <div class="switch-copy">
+              <span data-i18n="settings.updates">Automatic update checks</span>
+              <small id="updateHint" data-i18n="settings.updates.hint">Checks GitHub for new releases once a day</small>
+            </div>
+            <div class="row-actions">
+              <button class="ghost" id="btnCheckUpdate" type="button" data-i18n="settings.updates.check">Check now</button>
+              <label class="switch"><input type="checkbox" id="optCheckUpdates" /><i></i></label>
+            </div>
           </div>
         </section>
       </div>

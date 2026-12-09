@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('memAPI', {
   onIcons: (callback) => on('icons', callback),
   onAnim: (callback) => on('anim', callback),
   onI18n: (callback) => on('i18n', callback),
+  onTheme: (callback) => on('theme', callback),
+  onUpdate: (callback) => on('update', callback),
   setMode: (mode, focus = true) => ipcRenderer.send('set-mode', mode, focus),
   collapse: () => ipcRenderer.send('set-mode', 'collapsed', false),
   dragStart: () => ipcRenderer.send('drag-start'),
@@ -28,4 +30,7 @@ contextBridge.exposeInMainWorld('memAPI', {
   setConfig: (key, value) => ipcRenderer.invoke('set-config', key, value),
   getAutostart: () => ipcRenderer.invoke('get-autostart'),
   setAutostart: (enabled) => ipcRenderer.invoke('set-autostart', Boolean(enabled)),
+  getUpdate: () => ipcRenderer.invoke('get-update'),
+  checkUpdates: () => ipcRenderer.invoke('check-updates'),
+  openReleasePage: (url) => ipcRenderer.invoke('open-release', url),
 });

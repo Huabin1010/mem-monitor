@@ -72,8 +72,14 @@ The widget stays above other windows and restores its position on the next launc
   `pillScale` in the config file.
 - **Localization** — follows the system language on first run. Switch languages in
   `System` → `Language`; the choice is stored as `language` in the config file.
+- **Light, dark or system theme** — follows the desktop color scheme by default.
+  Pick `Light` or `Dark` in `System` → `Theme`; the choice is stored as `theme`.
+- **Update checks** — checks GitHub once a day and shows a notice with a download
+  link when a new release exists. Turn automatic checks off in `System` →
+  `Automatic update checks` (stored as `checkUpdates`); a manual check is always
+  available from the panel or the tray menu.
 - **Smooth transitions** — window scaling, panel fade and a subtle pill bounce.
-- **Tray menu** — open / collapse the panel and quit.
+- **Tray menu** — open / collapse the panel, check for updates and quit.
 - **Reclaim is a preview** — the cleanup action is intentionally disabled for now.
 
 ## Requirements
@@ -125,6 +131,8 @@ npm start
 | Expand / collapse | Click the pill, or press `Ctrl+Shift+M` |
 | Move the widget | Drag the pill or the panel header |
 | Resize the pill | `System` → `Pill size`, or `Ctrl` + scroll on the pill |
+| Change theme | `System` → `Theme` → `System default` / `Light` / `Dark` |
+| Check for updates | `System` → `Check now`, or the tray menu |
 | Reset position | `Reset position` in the panel footer |
 | Launch at login | Enable `Launch at login`, or run `npm run autostart:enable` |
 | Quit | Tray icon → `Quit Memory Monitor` |
@@ -148,7 +156,9 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
   "pillScale": 1.2,
   "anchorRight": 3030,
   "anchorTop": 1160,
-  "language": "auto"
+  "language": "auto",
+  "theme": "auto",
+  "checkUpdates": true
 }
 ```
 
@@ -169,6 +179,18 @@ to Traditional Chinese and everything else outside `zh` / `en` to English.
 To add a language, copy a dictionary in [`src/locales.js`](src/locales.js) and add
 the locale code to the language selector in
 [`src/renderer/index.html`](src/renderer/index.html).
+
+## Theme and updates
+
+Set `theme` to `auto` (default), `light` or `dark`. `auto` follows the desktop
+color scheme and updates live when the system switches.
+
+Update checks use the public GitHub Releases API for
+`Huabin1010/mem-monitor`. When a newer version is published the panel shows a
+notice with a `Download` button that opens the release page. Checks run shortly
+after launch and then once a day; set `checkUpdates` to `false` to disable the
+automatic check. Manual checks from `System` → `Check now` or the tray menu keep
+working.
 
 ## Data sources
 
@@ -203,6 +225,7 @@ mem-monitor/
 │   ├── metrics.js                # /proc sampling and process aggregation
 │   ├── icons.js                  # .desktop / icon-theme resolution and cache
 │   ├── locales.js                # en-US / zh-CN / zh-TW dictionaries
+│   ├── updates.js                # GitHub release lookup and version comparison
 │   ├── preload.js                # contextBridge API
 │   └── renderer/                 # pill and panel UI (plain HTML/CSS/JS)
 ├── scripts/
@@ -240,6 +263,7 @@ English. Before submitting, run:
 node --check src/main.js
 node --check src/metrics.js
 node --check src/locales.js
+node --check src/updates.js
 node --check src/preload.js
 node --check src/renderer/app.js
 ```

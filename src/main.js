@@ -1,14 +1,30 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, globalShortcut } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  ipcMain,
+  nativeImage,
+  nativeTheme,
+  screen,
+  globalShortcut,
+  shell,
+} = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { sample } = require('./metrics');
 const { resolveLocale, translate, LOCALES } = require('./locales');
 const { resolveProcessIcon } = require('./icons');
+const { fetchLatestRelease, isNewerVersion } = require('./updates');
 
 const ROOT = path.join(__dirname, '..');
+const GITHUB_REPO = 'Huabin1010/mem-monitor';
+const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
+const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const UPDATE_START_DELAY_MS = 6000;
 
 // Older builds used the Chinese product name for the userData folder. Carry
 // settings over to the English folder on first launch so existing users keep
@@ -38,7 +54,7 @@ const HISTORY_LEN = 60;
 const ANIM_MS = { expand: 220, collapse: 180 };
 
 const CARD_SIZE = {
-  expanded: { w: 378, h: 748 },
+  expanded: { w: 378, h: 800 },
 };
 
 const PILL_BASE = { w: 104, h: 38 };
@@ -97,6 +113,20 @@ let quitting = false;
 let drag = null;
 let boundsAnim = null;
 let locale = 'en-US';
+let currentTheme = 'light';
+let updateTimer = null;
+let updateKickoff = null;
+let updateRequestSeq = 0;
+let updateState = {
+  status: 'idle',
+  currentVersion: app.getVersion(),
+  latestVersion: null,
+  releaseName: null,
+  releaseUrl: null,
+  checkedAt: null,
+  error: null,
+  enabled: true,
+};
 
 const history = { usage: [], cache: [] };
 const processIcons = new Map();
@@ -112,6 +142,10 @@ const config = {
   anchorTop: -1,
   // 'auto' 跟随系统语言，或使用 LOCALES 中的语言代码
   language: 'auto',
+  // 'auto' 跟随系统主题，或 'light' / 'dark'
+  theme: 'auto',
+  // 是否每天自动检查 GitHub 上的新版本
+  checkUpdates: true,
 };
 
 function T(key, vars) {
@@ -138,6 +172,119 @@ function applyLanguage() {
   if (lastStats) tick();
 }
 
+function themePayload() {
+  return {
+    preference: config.theme,
+    theme: currentTheme,
+    systemDark: nativeTheme.shouldUseDarkColors,
+  };
+}
+
+function syncThemeSource() {
+  const preference = config.theme === 'light' || config.theme === 'dark' ? config.theme : 'system';
+  nativeTheme.themeSource = preference;
+  currentTheme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+
+function applyTheme() {
+  syncThemeSource();
+  send('theme', themePayload());
+}
+
+function updatePayload() {
+  return {
+    ...updateState,
+    enabled: Boolean(config.checkUpdates),
+    currentVersion: app.getVersion(),
+    repoUrl: GITHUB_REPO_URL,
+  };
+}
+
+function setUpdateState(patch) {
+  updateState = { ...updateState, ...patch, enabled: Boolean(config.checkUpdates) };
+  send('update', updatePayload());
+  refreshTrayMenu();
+}
+
+function safeReleaseUrl(url) {
+  try {
+    const parsed = new URL(String(url || ''));
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com') return null;
+    if (!parsed.pathname.startsWith(`/${GITHUB_REPO}/releases`)) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function openReleasePage(url) {
+  const target = safeReleaseUrl(url) || safeReleaseUrl(updateState.releaseUrl) || `${GITHUB_REPO_URL}/releases`;
+  shell.openExternal(target).catch((error) => {
+    console.error('Failed to open release page:', error);
+  });
+  return true;
+}
+
+function checkForUpdates({ manual = false } = {}) {
+  if (!manual && !config.checkUpdates) return Promise.resolve(updatePayload());
+  if (updateState.status === 'checking') return Promise.resolve(updatePayload());
+
+  const requestId = ++updateRequestSeq;
+  updateState = { ...updateState, status: 'checking', error: null, enabled: Boolean(config.checkUpdates) };
+  send('update', updatePayload());
+  refreshTrayMenu();
+
+  const currentVersion = app.getVersion();
+  return fetchLatestRelease({
+    repo: GITHUB_REPO,
+    userAgent: `mem-monitor/${currentVersion}`,
+  })
+    .then((release) => {
+      if (requestId !== updateRequestSeq) return updatePayload();
+      const available = isNewerVersion(release.version, currentVersion);
+      setUpdateState({
+        status: available ? 'available' : 'up-to-date',
+        currentVersion,
+        latestVersion: release.version,
+        releaseName: release.name,
+        releaseUrl: release.url,
+        checkedAt: Date.now(),
+        error: null,
+      });
+      debugLog('update check:', release.version, available ? 'available' : 'up-to-date');
+      return updatePayload();
+    })
+    .catch((error) => {
+      if (requestId !== updateRequestSeq) return updatePayload();
+      console.warn('Update check failed:', error.message);
+      setUpdateState({
+        status: 'error',
+        currentVersion,
+        checkedAt: Date.now(),
+        error: error.message,
+      });
+      return updatePayload();
+    });
+}
+
+function stopUpdateSchedule() {
+  if (updateTimer) clearInterval(updateTimer);
+  if (updateKickoff) clearTimeout(updateKickoff);
+  updateTimer = null;
+  updateKickoff = null;
+}
+
+function scheduleUpdateChecks({ immediate = false } = {}) {
+  stopUpdateSchedule();
+  if (!config.checkUpdates) return;
+  if (immediate) {
+    checkForUpdates();
+  } else {
+    updateKickoff = setTimeout(() => checkForUpdates(), UPDATE_START_DELAY_MS);
+  }
+  updateTimer = setInterval(() => checkForUpdates(), UPDATE_INTERVAL_MS);
+}
+
 function configPath() {
   return path.join(app.getPath('userData'), 'config.json');
 }
@@ -150,6 +297,9 @@ function loadConfig() {
     }
   } catch {
     // 首次运行没有配置文件
+  }
+  if (config.theme !== 'auto' && config.theme !== 'light' && config.theme !== 'dark') {
+    config.theme = 'auto';
   }
   config.pillScale = pillScale();
 }
@@ -515,24 +665,55 @@ function setAutostart(enabled) {
 
 function refreshTrayMenu() {
   if (!tray) return;
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      {
-        label: mode === 'expanded' ? T('tray.collapse') : T('tray.open'),
-        click: () => toggleMode(),
-      },
-      { type: 'separator' },
-      { label: T('tray.quit'), click: () => app.quit() },
-    ])
-  );
+  const template = [
+    {
+      label: mode === 'expanded' ? T('tray.collapse') : T('tray.open'),
+      click: () => toggleMode(),
+    },
+    { type: 'separator' },
+  ];
+
+  if (updateState.status === 'available' && updateState.latestVersion) {
+    template.push({
+      label: T('tray.update', { version: updateState.latestVersion }),
+      click: () => openReleasePage(),
+    });
+  } else {
+    template.push({
+      label: updateState.status === 'checking' ? T('tray.checking') : T('tray.checkUpdates'),
+      enabled: updateState.status !== 'checking',
+      click: () => checkForUpdates({ manual: true }),
+    });
+  }
+
+  template.push({ type: 'separator' }, { label: T('tray.quit'), click: () => app.quit() });
+  tray.setContextMenu(Menu.buildFromTemplate(template));
 }
 
 function updateConfig(key, value) {
   if (!(key in config) || typeof config[key] !== typeof value) return config;
+  if (key === 'theme' && value !== 'auto' && value !== 'light' && value !== 'dark') return config;
   config[key] = value;
   if (key === 'pillScale') config.pillScale = pillScale();
   saveConfig();
   send('config', { ...config });
+  if (key === 'theme') applyTheme();
+  if (key === 'checkUpdates') {
+    if (config.checkUpdates) {
+      scheduleUpdateChecks({ immediate: true });
+    } else {
+      updateRequestSeq += 1;
+      stopUpdateSchedule();
+      setUpdateState({
+        status: 'disabled',
+        latestVersion: null,
+        releaseName: null,
+        releaseUrl: null,
+        error: null,
+        checkedAt: null,
+      });
+    }
+  }
   if (key === 'pillScale' && win && !win.isDestroyed()) {
     // 尺寸变化后立刻按新尺寸重排窗口，保持右上角锚点不动
     finishBoundsAnim();
@@ -590,6 +771,7 @@ function createWindow() {
   const params = new URLSearchParams();
   if (tab) params.set('tab', tab);
   if (DEBUG) params.set('debug', '1');
+  params.set('theme', currentTheme);
   const search = params.toString();
   win.loadFile(
     path.join(__dirname, 'renderer', 'index.html'),
@@ -631,6 +813,8 @@ function createWindow() {
     if (lastStats) send('stats', lastStats);
     send('mode', mode);
     send('config', { ...config });
+    send('theme', themePayload());
+    send('update', updatePayload());
     const icons = cachedIcons();
     if (Object.keys(icons).length) send('icons', icons);
   });
@@ -663,7 +847,7 @@ function runSnapshot() {
           console.error('snapshot failed:', error);
         }
         if (process.env.MEM_MONITOR_SNAPSHOT_EXIT === '1') app.quit();
-      }, 1800);
+      }, Number(process.env.MEM_MONITOR_SNAPSHOT_DELAY) || 1800);
     }, 1200);
   });
 }
@@ -689,6 +873,9 @@ ipcMain.handle('set-autostart', (_event, enabled) => {
   setAutostart(Boolean(enabled));
   return autostartEnabled();
 });
+ipcMain.handle('get-update', () => updatePayload());
+ipcMain.handle('check-updates', () => checkForUpdates({ manual: true }));
+ipcMain.handle('open-release', (_event, url) => openReleasePage(url));
 
 app.on('second-instance', () => {
   setMode('expanded');
@@ -697,14 +884,21 @@ app.on('second-instance', () => {
 app.whenReady().then(() => {
   loadConfig();
   locale = resolveLocale(config.language, app.getLocale());
+  syncThemeSource();
+  if (!config.checkUpdates) updateState.status = 'disabled';
   createWindow();
   createTray();
+  scheduleUpdateChecks();
+  nativeTheme.on('updated', () => {
+    if (config.theme === 'auto') applyTheme();
+  });
   globalShortcut.register('CommandOrControl+Shift+M', toggleMode);
 });
 
 app.on('before-quit', () => {
   quitting = true;
   if (tickTimer) clearInterval(tickTimer);
+  stopUpdateSchedule();
   globalShortcut.unregisterAll();
 });
 

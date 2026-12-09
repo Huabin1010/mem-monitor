@@ -56,8 +56,10 @@
 - **交互**：点击悬浮球展开；拖动悬浮球或面板标题栏移动窗口；点击外部或按 `Esc` 收起；`Ctrl+Shift+M` 全局切换；托盘菜单也能打开 / 收起面板；在所有虚拟桌面 / 工作区保持可见；仅作为托盘常驻应用，不占用左侧 Dock / 任务栏
 - **悬浮球尺寸**：默认比原始尺寸大 20%，可在「系统功能」里切换「小 / 中 / 大」，或按住 `Ctrl` 在悬浮球上滚动滚轮微调，尺寸保存在配置文件的 `pillScale`
 - **多语言**：首次运行跟随系统语言，可在「系统功能 → 语言」中切换
+- **浅色 / 深色 / 跟随系统**：默认跟随桌面配色，系统切换主题时实时更新；可在「系统功能 → 主题」中固定为浅色或深色，保存在配置文件的 `theme`
+- **更新检查**：每天检查一次 GitHub 上的新版本，发现更新时在面板顶部显示下载入口；可在「系统功能 → 自动检查更新」中关闭（配置项 `checkUpdates`），面板或托盘菜单中的手动检查始终可用
 - **过渡动画**：展开 / 收起时窗口平滑缩放，面板内容淡入淡出，悬浮球收起后轻微弹入
-- **托盘菜单**：打开 / 收起面板、退出
+- **托盘菜单**：打开 / 收起面板、检查更新、退出
 - **清理功能尚未实现**：当前只做占位展示，按钮为禁用状态
 
 ## 环境要求
@@ -100,6 +102,8 @@ npm start
 | 展开 / 收起 | 点击悬浮球，或按 `Ctrl+Shift+M` |
 | 移动组件 | 拖动悬浮球或面板标题栏 |
 | 调整悬浮球大小 | 「系统功能」→「悬浮球大小」，或按住 `Ctrl` 在悬浮球上滚动 |
+| 切换主题 | 「系统功能」→「主题」→「跟随系统」/「浅色」/「深色」 |
+| 检查更新 | 「系统功能」→「立即检查」，或托盘菜单 |
 | 重置位置 | 面板底栏「重置位置」 |
 | 开机自启 | 打开「开机自启」，或执行 `npm run autostart:enable` |
 | 退出 | 右键托盘图标 →「退出内存监控」 |
@@ -122,7 +126,9 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
   "pillScale": 1.2,
   "anchorRight": 3030,
   "anchorTop": 1160,
-  "language": "auto"
+  "language": "auto",
+  "theme": "auto",
+  "checkUpdates": true
 }
 ```
 
@@ -139,6 +145,12 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
 可在「系统功能 → 语言」中切换，也可以直接把 `language` 设为 `auto`、`en-US`、`zh-CN` 或 `zh-TW`。`auto` 会把 `zh-HK` / `zh-TW` 归为繁体，其余非 `zh` / `en` 语言回退英文。
 
 新增语言：在 [`src/locales.js`](src/locales.js) 中复制一份字典，并在 [`src/renderer/index.html`](src/renderer/index.html) 的语言下拉框中加入对应语言代码。
+
+## 主题与更新
+
+`theme` 可设为 `auto`（默认）、`light` 或 `dark`。`auto` 跟随桌面配色，系统切换主题时会实时更新。
+
+更新检查通过 GitHub Releases 公共接口读取 `Huabin1010/mem-monitor` 的最新版本。发现新版本时，面板顶部会显示下载入口并打开 Release 页面。检查会在启动后执行一次，之后每天一次；把 `checkUpdates` 设为 `false` 可关闭自动检查，面板中的「立即检查」和托盘菜单仍可手动检查。
 
 ## 数据来源
 
@@ -168,6 +180,7 @@ mem-monitor/
 │   ├── metrics.js                # /proc 指标采集与进程聚合
 │   ├── icons.js                  # .desktop / 图标主题解析与图标缓存
 │   ├── locales.js                # en-US / zh-CN / zh-TW 文案字典
+│   ├── updates.js                # GitHub Release 查询与版本比较
 │   ├── preload.js                # contextBridge 安全桥
 │   └── renderer/                 # 悬浮球 + 面板 UI（原生 HTML/CSS/JS）
 ├── scripts/
@@ -200,6 +213,7 @@ mem-monitor/
 node --check src/main.js
 node --check src/metrics.js
 node --check src/locales.js
+node --check src/updates.js
 node --check src/preload.js
 node --check src/renderer/app.js
 ```
