@@ -24,6 +24,9 @@
 - **看压力，而不只是百分比。** 读取 Linux PSI（`/proc/pressure/memory`），区分「缓存占满但系统很轻松」和「系统真的开始吃紧」，悬浮球相应显示绿 / 橙 / 红。
 - **不需要 root、守护进程或额外仪表盘。** 后台读取 `/proc`，以当前用户安装，没有需要启用的服务，也没有启动前必须完成的配置。
 - **直接告诉你谁在占内存。** 按应用聚合所有子进程，一个开了 34 个渲染进程的浏览器只显示一行。
+- **和桌面风格一致。** 支持浅色、深色与跟随系统；在「跟随系统」模式下，桌面切换配色时面板会实时变色，无需重启。
+- **有新版本会告诉你。** 每天检查一次 GitHub Releases，发现新版本时显示带下载入口的提示；不会静默安装，自动检查也可以随时关闭。
+- **认识你常用的应用。** 读取 `.desktop` 里的真实图标，并为 TypeScript、Docker、[Vinext](https://vinext.dev) 以及基于 QEMU 的 Android 模拟器内置品牌图标。
 - **跟随你的语言。** 内置简体中文、繁體中文与 English，默认跟随系统语言。
 
 ## 截图
@@ -43,6 +46,10 @@
     <td align="center" valign="top"><img src="docs/preview-clean.png" alt="清理释放页签与内存占用 TOP" width="270" /></td>
     <td align="center" valign="top"><img src="docs/preview-system.png" alt="系统功能页签、PSI 压力与趋势图" width="270" /></td>
   </tr>
+  <tr>
+    <td align="center" colspan="3"><b>深色模式</b><br />
+      <img src="docs/preview-dark.png" alt="深色模式下的内存监控面板" width="270" /></td>
+  </tr>
 </table>
 
 ## 功能
@@ -51,13 +58,13 @@
 
 - **悬浮球**：常驻置顶，显示内存占用百分比与压力等级，颜色随压力变化（绿 / 橙 / 红）；可拖动到任意位置并记住位置
 - **详情面板**
-  - `清理释放`：可回收缓存大小、内存占用 TOP 8。按应用聚合所有子进程 RSS，并显示应用真实图标；TypeScript、Docker 等没有桌面图标的进程使用内置品牌图标
+  - `清理释放`：可回收缓存大小、内存占用 TOP 8。按应用聚合所有子进程 RSS，并显示应用真实图标；TypeScript、Docker、Vinext、基于 QEMU 的 Android 模拟器等没有桌面图标的进程使用内置品牌图标
   - `系统功能`：CPU 温度、已用内存、占用率、内存压力（PSI）、60 秒内存 / 缓存曲线、可用内存 / Swap / 缓存明细
 - **交互**：点击悬浮球展开；拖动悬浮球或面板标题栏移动窗口；点击外部或按 `Esc` 收起；`Ctrl+Shift+M` 全局切换；托盘菜单也能打开 / 收起面板；在所有虚拟桌面 / 工作区保持可见；仅作为托盘常驻应用，不占用左侧 Dock / 任务栏
 - **悬浮球尺寸**：默认比原始尺寸大 20%，可在「系统功能」里切换「小 / 中 / 大」，或按住 `Ctrl` 在悬浮球上滚动滚轮微调，尺寸保存在配置文件的 `pillScale`
 - **多语言**：首次运行跟随系统语言，可在「系统功能 → 语言」中切换
 - **浅色 / 深色 / 跟随系统**：默认跟随桌面配色，系统切换主题时实时更新；可在「系统功能 → 主题」中固定为浅色或深色，保存在配置文件的 `theme`
-- **更新检查**：每天检查一次 GitHub 上的新版本，发现更新时在面板顶部显示下载入口；可在「系统功能 → 自动检查更新」中关闭（配置项 `checkUpdates`），面板或托盘菜单中的手动检查始终可用
+- **更新检查**：每天检查一次 GitHub 上的新版本，发现更新时在面板顶部显示下载入口；不会静默下载或安装，点击后打开 Release 页面。可在「系统功能 → 自动检查更新」中关闭（配置项 `checkUpdates`），面板或托盘菜单中的手动检查始终可用
 - **过渡动画**：展开 / 收起时窗口平滑缩放，面板内容淡入淡出，悬浮球收起后轻微弹入
 - **托盘菜单**：打开 / 收起面板、检查更新、退出
 - **清理功能尚未实现**：当前只做占位展示，按钮为禁用状态
@@ -79,8 +86,8 @@
 从 [最新 Release](https://github.com/Huabin1010/mem-monitor/releases/latest) 下载 `mem-monitor-<version>.tar.gz`，然后：
 
 ```bash
-tar -xzf mem-monitor-1.0.0.tar.gz
-cd mem-monitor-1.0.0
+tar -xzf mem-monitor-*.tar.gz
+cd mem-monitor-*/
 ./install.sh
 ```
 
@@ -148,9 +155,9 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
 
 ## 主题与更新
 
-`theme` 可设为 `auto`（默认）、`light` 或 `dark`。`auto` 跟随桌面配色，系统切换主题时会实时更新。
+`theme` 可设为 `auto`（默认）、`light` 或 `dark`。`auto` 跟随桌面配色，系统切换主题时会实时更新，白天浅色、晚上深色都不需要重启应用。
 
-更新检查通过 GitHub Releases 公共接口读取 `Huabin1010/mem-monitor` 的最新版本。发现新版本时，面板顶部会显示下载入口并打开 Release 页面。检查会在启动后执行一次，之后每天一次；把 `checkUpdates` 设为 `false` 可关闭自动检查，面板中的「立即检查」和托盘菜单仍可手动检查。
+更新检查通过 GitHub Releases 公共接口读取 `Huabin1010/mem-monitor` 的最新版本。发现新版本时，面板顶部会显示下载入口并打开 Release 页面；应用不会自行下载或静默安装更新。检查会在启动后执行一次，之后每天一次；把 `checkUpdates` 设为 `false` 可关闭自动检查，面板中的「立即检查」和托盘菜单仍可手动检查。
 
 ## 数据来源
 
@@ -167,7 +174,7 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
 - 「已用内存」= `MemTotal - MemAvailable`，与 GNOME 系统监视器口径一致，不含可回收缓存
 - TOP 列表的合计可以超过物理内存：多个进程共享的页会被各自统计，该列表用于相对排名，不是精确用量
 - 压力等级：低（默认）/ 中（占用 ≥ 80%、PSI full ≥ 0.5 或 PSI some ≥ 10）/ 高（占用 ≥ 92%、PSI full ≥ 5 或 PSI some ≥ 40）
-- 找不到对应图标的进程（如脚本型服务）会回退为名称首字母头像
+- 找不到对应图标的进程（如脚本型服务）会回退为名称首字母头像；TypeScript、Docker、Vinext 以及所有 `qemu-system-*` / `qemu-kvm` 进程使用内置品牌图标，因此 Android 模拟器即使可执行文件名与桌面图标名不一致也能显示 QEMU 图标
 
 ## 目录结构
 

@@ -29,6 +29,15 @@ Click the pill to expand a panel with per-app rankings, a 60-second trend and sy
   before first launch.
 - **Shows who is using the memory.** Processes are grouped by application across
   child processes, so one browser with 34 renderers appears as a single line.
+- **Looks right on your desktop.** Light, dark or follow the system color scheme.
+  In `auto` mode the panel switches live when the desktop theme changes, with no
+  restart.
+- **Tells you about new releases.** Checks GitHub Releases once a day and shows a
+  notice with a download link. It never installs anything silently, and the
+  automatic check can be turned off.
+- **Knows your apps.** Reads real icons from `.desktop` files and ships built-in
+  brand icons for TypeScript, Docker, [Vinext](https://vinext.dev) and
+  QEMU-based Android emulators.
 - **Speaks your language.** English, Simplified Chinese and Traditional Chinese,
   following the desktop locale by default.
 
@@ -49,6 +58,10 @@ The widget stays above other windows and restores its position on the next launc
     <td align="center" valign="top"><img src="docs/preview-en-clean.png" alt="Reclaim tab with top memory usage" width="270" /></td>
     <td align="center" valign="top"><img src="docs/preview-en-system.png" alt="System tab with PSI pressure and trend chart" width="270" /></td>
   </tr>
+  <tr>
+    <td align="center" colspan="3"><b>Dark mode</b><br />
+      <img src="docs/preview-en-dark.png" alt="Memory Monitor panel in dark mode" width="270" /></td>
+  </tr>
 </table>
 
 ## Features
@@ -60,7 +73,8 @@ The widget stays above other windows and restores its position on the next launc
 - **Detail panel**
   - `Reclaim`: reclaimable cache size and the top 8 memory consumers, aggregated
     by application across child processes. Desktop icons are resolved from
-    `.desktop` files; apps such as TypeScript and Docker use built-in brand icons.
+    `.desktop` files; apps such as TypeScript, Docker, Vinext and QEMU-based
+    Android emulators use built-in brand icons.
   - `System`: CPU temperature, used memory, usage, Linux PSI memory pressure,
     a 60-second memory/cache chart, and available / swap / cache details.
 - **Interaction** — click the pill to expand; drag the pill or the panel header to
@@ -75,9 +89,10 @@ The widget stays above other windows and restores its position on the next launc
 - **Light, dark or system theme** — follows the desktop color scheme by default.
   Pick `Light` or `Dark` in `System` → `Theme`; the choice is stored as `theme`.
 - **Update checks** — checks GitHub once a day and shows a notice with a download
-  link when a new release exists. Turn automatic checks off in `System` →
-  `Automatic update checks` (stored as `checkUpdates`); a manual check is always
-  available from the panel or the tray menu.
+  link when a new release exists. Nothing is installed silently: the button opens
+  the release page. Turn automatic checks off in `System` → `Automatic update
+  checks` (stored as `checkUpdates`); a manual check is always available from the
+  panel or the tray menu.
 - **Smooth transitions** — window scaling, panel fade and a subtle pill bounce.
 - **Tray menu** — open / collapse the panel, check for updates and quit.
 - **Reclaim is a preview** — the cleanup action is intentionally disabled for now.
@@ -106,8 +121,8 @@ Download `mem-monitor-<version>.tar.gz` from the
 [latest release](https://github.com/Huabin1010/mem-monitor/releases/latest), then:
 
 ```bash
-tar -xzf mem-monitor-1.0.0.tar.gz
-cd mem-monitor-1.0.0
+tar -xzf mem-monitor-*.tar.gz
+cd mem-monitor-*/
 ./install.sh
 ```
 
@@ -183,14 +198,15 @@ the locale code to the language selector in
 ## Theme and updates
 
 Set `theme` to `auto` (default), `light` or `dark`. `auto` follows the desktop
-color scheme and updates live when the system switches.
+color scheme and updates live when the system switches, so the widget matches a
+light desktop during the day and a dark one at night without a restart.
 
 Update checks use the public GitHub Releases API for
 `Huabin1010/mem-monitor`. When a newer version is published the panel shows a
-notice with a `Download` button that opens the release page. Checks run shortly
-after launch and then once a day; set `checkUpdates` to `false` to disable the
-automatic check. Manual checks from `System` → `Check now` or the tray menu keep
-working.
+notice with a `Download` button that opens the release page; the app never
+downloads or installs an update on its own. Checks run shortly after launch and
+then once a day; set `checkUpdates` to `false` to disable the automatic check.
+Manual checks from `System` → `Check now` or the tray menu keep working.
 
 ## Data sources
 
@@ -212,7 +228,9 @@ Notes:
 - Pressure levels: low (default) / medium (usage ≥ 80%, PSI full ≥ 0.5 or PSI
   some ≥ 10) / high (usage ≥ 92%, PSI full ≥ 5 or PSI some ≥ 40).
 - Processes without a matching icon (for example script services) fall back to a
-  letter avatar.
+  letter avatar. Built-in brand icons cover TypeScript, Docker, Vinext and all
+  `qemu-system-*` / `qemu-kvm` processes, so Android emulators get the QEMU icon
+  even though their executable name differs from the desktop icon name.
 
 ## Project structure
 
