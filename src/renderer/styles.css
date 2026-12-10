@@ -334,29 +334,41 @@ body.alert-on .pill-ring {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: panel-in 0.2s cubic-bezier(0.2, 0.8, 0.25, 1);
 }
 
-@keyframes panel-in {
+/* 窗口先带着卡片底色长大，内容在窗口接近成型时再淡入上浮，
+   避免小尺寸下文字被挤压；缓动保持连续，不再出现突然的跳变 */
+body.anim-expand .head,
+body.anim-expand .tabs,
+body.anim-expand .panes,
+body.anim-expand .foot,
+body.anim-expand .update-bar:not([hidden]) {
+  animation: content-in 0.28s ease-in-out 0.12s both;
+}
+
+@keyframes content-in {
   from {
     opacity: 0;
-    transform: translateY(-8px) scale(0.985);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
-/* 展开 / 收起时内容随窗口缩放淡入淡出 */
-body.anim-collapse .panel {
-  animation: panel-out 0.14s ease-in forwards;
+body.anim-collapse .head,
+body.anim-collapse .tabs,
+body.anim-collapse .panes,
+body.anim-collapse .foot,
+body.anim-collapse .update-bar:not([hidden]) {
+  animation: content-out 0.12s ease-in both;
 }
 
-@keyframes panel-out {
+@keyframes content-out {
   to {
     opacity: 0;
-    transform: translateY(6px) scale(0.985);
+    transform: translateY(6px);
   }
 }
 

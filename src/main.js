@@ -64,7 +64,9 @@ const INSETS = {
   expanded: { top: 12, right: 16, bottom: 56, left: 34 },
 };
 const HISTORY_LEN = 60;
-const ANIM_MS = { expand: 220, collapse: 180 };
+// Slightly longer, symmetric curves so the window grows at a steady pace instead
+// of snapping open and then coasting.
+const ANIM_MS = { expand: 320, collapse: 220 };
 
 const CARD_SIZE = {
   expanded: { w: 378, h: 800 },
@@ -582,8 +584,7 @@ function finishBoundsAnim() {
   if (done) done();
 }
 
-const easeOutCubic = (t) => 1 - (1 - t) ** 3;
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const easeInOutSine = (t) => (1 - Math.cos(Math.PI * t)) / 2;
 
 function animateBounds(target, duration, easing, done) {
   cancelBoundsAnim();
@@ -594,7 +595,7 @@ function animateBounds(target, duration, easing, done) {
     return;
   }
   const start = win.getBounds();
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   boundsAnim = {
     target,
     done,
@@ -603,7 +604,7 @@ function animateBounds(target, duration, easing, done) {
         cancelBoundsAnim();
         return;
       }
-      const progress = Math.min(1, (Date.now() - startedAt) / duration);
+      const progress = Math.min(1, (performance.now() - startedAt) / duration);
       const eased = easing(progress);
       win.setBounds(
         {
@@ -615,7 +616,7 @@ function animateBounds(target, duration, easing, done) {
         false
       );
       if (progress >= 1) finishBoundsAnim();
-    }, 12),
+    }, 8),
   };
 }
 
@@ -714,12 +715,12 @@ function setMode(nextMode, { focus = true } = {}) {
     } else {
       win.showInactive();
     }
-    animateBounds(target, ANIM_MS.expand, easeOutCubic, () => send('anim', { type: 'idle' }));
+    animateBounds(target, ANIM_MS.expand, easeInOutSine, () => send('anim', { type: 'idle' }));
     tick();
   } else {
     // 收起时先保留面板内容，等窗口缩到悬浮球大小再切换布局
     send('anim', { type: 'collapse' });
-    animateBounds(target, ANIM_MS.collapse, easeInOutCubic, () => {
+    animateBounds(target, ANIM_MS.collapse, easeInOutSine, () => {
       send('mode', 'collapsed');
       send('anim', { type: 'idle' });
     });

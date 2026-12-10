@@ -96,7 +96,9 @@ The widget stays above other windows and restores its position on the next launc
   the release page. Turn automatic checks off in `System` → `Automatic update
   checks` (stored as `checkUpdates`); a manual check is always available from the
   panel or the tray menu.
-- **Smooth transitions** — window scaling, panel fade and a subtle pill bounce.
+- **Smooth transitions** — the window scales frame by frame; content fades up once the
+  shell is nearly grown, and collapsing fades out before dropping back to the pill, so
+  text never squeezes mid-animation.
 - **Tray menu** — open / collapse the panel, check for updates and quit.
 - **Safe cache reclaim** — `Clean` opens a confirmation with two levels:
   - `Quick clean` writes to your session's cgroup v2 `memory.reclaim`. It needs

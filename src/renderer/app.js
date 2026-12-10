@@ -283,8 +283,19 @@ function applyMode(mode) {
 let justCollapsedTimer = 0;
 function applyAnim(payload) {
   const type = payload && payload.type;
-  els.body.classList.toggle('anim-collapse', type === 'collapse');
-  if (type !== 'idle' || !els.body.classList.contains('mode-collapsed')) return;
+  if (type === 'expand') {
+    els.body.classList.remove('anim-collapse');
+    // Restart the entrance even when the previous run has not been cleared yet.
+    els.body.classList.remove('anim-expand');
+    void els.body.offsetWidth;
+    els.body.classList.add('anim-expand');
+  } else if (type === 'collapse') {
+    els.body.classList.remove('anim-expand');
+    els.body.classList.add('anim-collapse');
+  }
+  if (type !== 'idle') return;
+  els.body.classList.remove('anim-expand', 'anim-collapse');
+  if (!els.body.classList.contains('mode-collapsed')) return;
   clearTimeout(justCollapsedTimer);
   els.body.classList.remove('just-collapsed');
   void els.body.offsetWidth;
