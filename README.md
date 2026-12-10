@@ -236,13 +236,15 @@ light desktop during the day and a dark one at night without a restart.
 
 Update checks use the public GitHub Releases API for
 `Huabin1010/mem-monitor`. When a newer version is published the panel shows a
-notice. For a `.deb` installation the `Install update` button downloads the
-package, verifies its SHA-256 digest from the release metadata, asks for
-administrator approval and installs it with `dpkg`; the button then turns into
-`Restart`. Other installations get a `Download` button that opens the release
-page. Checks run shortly after launch and then once a day; set `checkUpdates` to
-`false` to disable the automatic check. Manual checks from `System` → `Check now`
-or the tray menu keep working.
+dismissible notice with an `Update` button; nothing is downloaded until that
+button is pressed. For a `.deb` installation the button downloads the package,
+verifies its SHA-256 digest from the release metadata, asks for administrator
+approval and installs it with `dpkg`, then turns into `Restart`. The notice is
+purely passive: ignore or close it and the widget keeps working normally. Other
+installations get a `Download` button that opens the release page. Checks run
+shortly after launch and then once a day; set `checkUpdates` to `false` to
+disable the automatic check. Manual checks from `System` → `Check now` or the
+tray menu keep working.
 
 A restart waits for the old process to exit and then starts the packaged
 launcher again, so the setuid sandbox keeps working and no crash dialog appears.
