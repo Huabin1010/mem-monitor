@@ -86,6 +86,18 @@
 
 ## 安装
 
+### 使用 deb 安装包（Debian / Ubuntu 推荐）
+
+从 [最新 Release](https://github.com/Huabin1010/mem-monitor/releases/latest) 下载 `mem-monitor_<version>_amd64.deb`，然后：
+
+```bash
+sudo apt install ./mem-monitor_*_amd64.deb
+```
+
+`apt` 会自动补齐依赖；也可以先 `sudo dpkg -i ./mem-monitor_*_amd64.deb`，再用 `sudo apt -f install` 修复依赖。安装位置为 `/opt/mem-monitor`，同时提供 `/usr/bin/mem-monitor` 命令、桌面入口和图标。配置仍保存在 `~/.config/Memory Monitor/config.json`，`sudo apt remove mem-monitor` 卸载后不会被删除。
+
+想自行打包可执行 `npm run release:deb`，产物位于 `dist/`。
+
 ### 使用 Release 压缩包
 
 从 [最新 Release](https://github.com/Huabin1010/mem-monitor/releases/latest) 下载 `mem-monitor-<version>.tar.gz`，然后：
@@ -163,7 +175,7 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
 
 `theme` 可设为 `auto`（默认）、`light` 或 `dark`。`auto` 跟随桌面配色，系统切换主题时会实时更新，白天浅色、晚上深色都不需要重启应用。
 
-更新检查通过 GitHub Releases 公共接口读取 `Huabin1010/mem-monitor` 的最新版本。发现新版本时，面板顶部会显示下载入口并打开 Release 页面；应用不会自行下载或静默安装更新。检查会在启动后执行一次，之后每天一次；把 `checkUpdates` 设为 `false` 可关闭自动检查，面板中的「立即检查」和托盘菜单仍可手动检查。
+更新检查通过 GitHub Releases 公共接口读取 `Huabin1010/mem-monitor` 的最新版本。发现新版本时，面板顶部会显示提示：如果是 deb 安装版，「安装更新」按钮会下载安装包、用 Release 元数据里的 SHA-256 校验完整性、请求管理员授权并通过 `dpkg` 完成安装，随后按钮变为「重启应用」；其他安装方式仍是「下载」按钮，点击打开 Release 页面。检查会在启动后执行一次，之后每天一次；把 `checkUpdates` 设为 `false` 可关闭自动检查，面板中的「立即检查」和托盘菜单仍可手动检查。
 
 ## 数据来源
 
@@ -199,6 +211,7 @@ mem-monitor/
 │   ├── preload.js                # contextBridge 安全桥
 │   └── renderer/                 # 悬浮球 + 面板 UI（原生 HTML/CSS/JS）
 ├── scripts/
+│   ├── build-deb.sh              # 生成 deb 安装包到 dist/
 │   ├── generate-icon.js          # 无依赖生成托盘/应用 PNG 图标
 │   └── generate-docs-images.js   # README 横幅与功能图解
 ├── docs/                         # 截图与展示图

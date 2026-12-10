@@ -164,15 +164,45 @@ function syncUpdateUI() {
   if (!els.updateHint) return;
   const status = updateState.status;
   const version = updateState.latestVersion || '';
-  const showBanner = status === 'available' && Boolean(version) && version !== dismissedUpdateVersion;
+  const visible =
+    status === 'available' ||
+    status === 'downloading' ||
+    status === 'installing' ||
+    status === 'installed';
+  const showBanner = visible && Boolean(version) && version !== dismissedUpdateVersion;
 
   if (els.updateBar) {
     els.updateBar.hidden = !showBanner;
     if (showBanner) {
       els.updateTitle.textContent = t('update.available', { version });
-      els.updateText.textContent = t('update.current', {
-        version: updateState.currentVersion || '',
-      });
+      let text = t('update.current', { version: updateState.currentVersion || '' });
+      if (status === 'downloading') {
+        text = t('update.downloading');
+      } else if (status === 'installing') {
+        text = t('update.installing');
+      } else if (status === 'installed') {
+        text = t('update.installed', { version });
+      } else if (updateState.installError) {
+        text = t('update.failed', {
+          reason: t(`update.error.${updateState.installError}`),
+        });
+      }
+      els.updateText.textContent = text;
+    }
+    if (els.btnUpdateDownload) {
+      const busy = status === 'downloading' || status === 'installing';
+      els.btnUpdateDownload.disabled = busy;
+      let label = t('update.download');
+      if (status === 'downloading') {
+        label = t('update.downloadingBtn');
+      } else if (status === 'installing') {
+        label = t('update.installingBtn');
+      } else if (status === 'installed') {
+        label = t('update.restart');
+      } else if (updateState.canInstall) {
+        label = t('update.install');
+      }
+      els.btnUpdateDownload.textContent = label;
     }
   }
 
@@ -181,6 +211,10 @@ function syncUpdateUI() {
   if (status === 'available') {
     hintKey = 'update.hint.available';
     hintVars.version = version;
+  } else if (status === 'downloading' || status === 'installing') {
+    hintKey = 'update.hint.installing';
+  } else if (status === 'installed') {
+    hintKey = 'update.hint.installed';
   } else if (status === 'checking') {
     hintKey = 'update.hint.checking';
   } else if (status === 'error') {
@@ -784,7 +818,22 @@ function bindEvents() {
   }
 
   if (els.btnUpdateDownload) {
-    els.btnUpdateDownload.addEventListener('click', () => {
+    els.btnUpdateDownload.addEventListener('click', async () => {
+      if (updateState.status === 'installed') {
+        api.restartApp();
+        return;
+      }
+      if (updateState.status === 'downloading' || updateState.status === 'installing') return;
+      if (updateState.canInstall) {
+        els.btnUpdateDownload.disabled = true;
+        try {
+          applyUpdate(await api.installUpdate());
+        } catch (error) {
+          console.error('Update install failed:', error);
+          applyUpdate({ status: 'available', installError: 'failed' });
+        }
+        return;
+      }
       api.openReleasePage(updateState.releaseUrl);
     });
   }

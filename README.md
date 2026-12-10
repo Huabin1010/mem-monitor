@@ -127,6 +127,24 @@ The widget stays above other windows and restores its position on the next launc
 
 ## Install
 
+### From a Debian package (recommended on Debian / Ubuntu)
+
+Download `mem-monitor_<version>_amd64.deb` from the
+[latest release](https://github.com/Huabin1010/mem-monitor/releases/latest), then:
+
+```bash
+sudo apt install ./mem-monitor_*_amd64.deb
+```
+
+`apt` resolves the runtime dependencies; `sudo dpkg -i ./mem-monitor_*_amd64.deb`
+followed by `sudo apt -f install` works too. The package installs to
+`/opt/mem-monitor` and provides the `/usr/bin/mem-monitor` command, a desktop
+entry and an icon. Settings stay in `~/.config/Memory Monitor/config.json`, and
+uninstalling with `sudo apt remove mem-monitor` keeps them.
+
+Build the package yourself with `npm run release:deb`; artifacts are written to
+`dist/`.
+
 ### From a release tarball
 
 Download `mem-monitor-<version>.tar.gz` from the
@@ -216,10 +234,13 @@ light desktop during the day and a dark one at night without a restart.
 
 Update checks use the public GitHub Releases API for
 `Huabin1010/mem-monitor`. When a newer version is published the panel shows a
-notice with a `Download` button that opens the release page; the app never
-downloads or installs an update on its own. Checks run shortly after launch and
-then once a day; set `checkUpdates` to `false` to disable the automatic check.
-Manual checks from `System` → `Check now` or the tray menu keep working.
+notice. For a `.deb` installation the `Install update` button downloads the
+package, verifies its SHA-256 digest from the release metadata, asks for
+administrator approval and installs it with `dpkg`; the button then turns into
+`Restart`. Other installations get a `Download` button that opens the release
+page. Checks run shortly after launch and then once a day; set `checkUpdates` to
+`false` to disable the automatic check. Manual checks from `System` → `Check now`
+or the tray menu keep working.
 
 ## Data sources
 
@@ -262,6 +283,7 @@ mem-monitor/
 │   ├── preload.js                # contextBridge API
 │   └── renderer/                 # pill and panel UI (plain HTML/CSS/JS)
 ├── scripts/
+│   ├── build-deb.sh              # builds the Debian package into dist/
 │   ├── generate-icon.js          # dependency-free PNG icon generator
 │   └── generate-docs-images.js   # README banners and feature graphics
 ├── docs/                         # screenshots and showcase images

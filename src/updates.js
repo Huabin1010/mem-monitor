@@ -22,6 +22,23 @@ function isNewerVersion(latest, current) {
   return false;
 }
 
+function normalizeAssets(raw) {
+  if (!Array.isArray(raw)) return [];
+  const assets = [];
+  for (const asset of raw) {
+    if (!asset || typeof asset.name !== 'string' || typeof asset.browser_download_url !== 'string') {
+      continue;
+    }
+    assets.push({
+      name: asset.name,
+      url: asset.browser_download_url,
+      size: Number(asset.size) || 0,
+      digest: typeof asset.digest === 'string' ? asset.digest : null,
+    });
+  }
+  return assets;
+}
+
 function fetchLatestRelease({ repo, userAgent = 'mem-monitor', timeout = 12000 } = {}) {
   return new Promise((resolve, reject) => {
     if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
@@ -67,6 +84,7 @@ function fetchLatestRelease({ repo, userAgent = 'mem-monitor', timeout = 12000 }
               name: typeof data.name === 'string' && data.name ? data.name : data.tag_name,
               url: typeof data.html_url === 'string' ? data.html_url : '',
               publishedAt: data.published_at || null,
+              assets: normalizeAssets(data.assets),
             });
           } catch (error) {
             reject(error);

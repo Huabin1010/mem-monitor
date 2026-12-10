@@ -15,6 +15,9 @@ const {
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
+const https = require('https');
+const { execFile } = require('child_process');
 const { sample } = require('./metrics');
 const { resolveLocale, translate, LOCALES } = require('./locales');
 const { resolveProcessIcon } = require('./icons');
@@ -22,6 +25,11 @@ const { fetchLatestRelease, isNewerVersion } = require('./updates');
 const { reclaim, capabilities } = require('./reclaim');
 
 const ROOT = path.join(__dirname, '..');
+const DEB_ROOT = '/opt/mem-monitor';
+const IS_DEB_INSTALL = __dirname === path.join(DEB_ROOT, 'src');
+const PKEXEC = '/usr/bin/pkexec';
+const DPKG = '/usr/bin/dpkg';
+const MAX_UPDATE_BYTES = 512 * 1024 * 1024;
 const GITHUB_REPO = 'Huabin1010/mem-monitor';
 const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
 const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -121,12 +129,18 @@ let currentTheme = 'light';
 let updateTimer = null;
 let updateKickoff = null;
 let updateRequestSeq = 0;
+let updateInstallInFlight = false;
 let updateState = {
   status: 'idle',
   currentVersion: app.getVersion(),
   latestVersion: null,
   releaseName: null,
   releaseUrl: null,
+  debUrl: null,
+  debName: null,
+  debDigest: null,
+  canInstall: false,
+  installError: null,
   checkedAt: null,
   error: null,
   enabled: true,
@@ -200,6 +214,7 @@ function updatePayload() {
     ...updateState,
     enabled: Boolean(config.checkUpdates),
     currentVersion: app.getVersion(),
+    installKind: IS_DEB_INSTALL ? 'deb' : 'user',
     repoUrl: GITHUB_REPO_URL,
   };
 }
@@ -229,6 +244,162 @@ function openReleasePage(url) {
   return true;
 }
 
+// Only follow links that belong to this repository's release assets. GitHub
+// redirects asset downloads to *.githubusercontent.com, so both forms are
+// accepted while everything else is rejected.
+function safeDownloadUrl(url) {
+  try {
+    const parsed = new URL(String(url || ''));
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname;
+    if (host === 'github.com') {
+      if (!parsed.pathname.startsWith(`/${GITHUB_REPO}/releases/download/`)) return null;
+      return parsed.toString();
+    }
+    if (host === 'objects.githubusercontent.com' || host === 'release-assets.githubusercontent.com') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function downloadFile(url, dest, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirects > 5) {
+      reject(new Error('download'));
+      return;
+    }
+    const target = safeDownloadUrl(url);
+    if (!target) {
+      reject(new Error('download'));
+      return;
+    }
+    const request = https.get(
+      target,
+      {
+        headers: { 'User-Agent': `mem-monitor/${app.getVersion()}` },
+        timeout: 30000,
+      },
+      (response) => {
+        if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
+          const next = response.headers.location;
+          response.resume();
+          if (!next) {
+            reject(new Error('download'));
+            return;
+          }
+          downloadFile(new URL(next, target).toString(), dest, redirects + 1).then(resolve, reject);
+          return;
+        }
+        if (response.statusCode !== 200) {
+          response.resume();
+          reject(new Error('download'));
+          return;
+        }
+        const length = Number(response.headers['content-length'] || 0);
+        if (length > MAX_UPDATE_BYTES) {
+          response.resume();
+          reject(new Error('download'));
+          return;
+        }
+        const out = fs.createWriteStream(dest, { mode: 0o600 });
+        let received = 0;
+        response.on('data', (chunk) => {
+          received += chunk.length;
+          if (received > MAX_UPDATE_BYTES) {
+            request.destroy();
+            out.destroy();
+            reject(new Error('download'));
+          }
+        });
+        response.on('error', (error) => {
+          out.destroy();
+          reject(error);
+        });
+        out.on('error', reject);
+        out.on('finish', () => out.close(() => resolve(received)));
+        response.pipe(out);
+      }
+    );
+    request.on('timeout', () => request.destroy(new Error('download')));
+    request.on('error', () => reject(new Error('download')));
+  });
+}
+
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(file);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+function runDpkgInstall(file) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      PKEXEC,
+      [DPKG, '--install', file],
+      { timeout: 300000, maxBuffer: 1024 * 1024 },
+      (error, _stdout, stderr) => {
+        if (!error) {
+          resolve();
+          return;
+        }
+        if (error.killed) {
+          reject(new Error('timeout'));
+          return;
+        }
+        const text = `${stderr || ''} ${error.message || ''}`;
+        if (/authentication agent|not authorized|cancel|dismiss|denied/i.test(text)) {
+          reject(new Error('denied'));
+          return;
+        }
+        console.error('dpkg failed:', text);
+        reject(new Error('failed'));
+      }
+    );
+  });
+}
+
+async function installUpdate() {
+  if (updateInstallInFlight) return updatePayload();
+  if (!IS_DEB_INSTALL || !updateState.canInstall || updateState.status === 'installed') {
+    return updatePayload();
+  }
+
+  const url = safeDownloadUrl(updateState.debUrl);
+  const digest = String(updateState.debDigest || '')
+    .replace(/^sha256:/i, '')
+    .toLowerCase();
+  if (!url || !/^[0-9a-f]{64}$/.test(digest)) return updatePayload();
+
+  const file = path.join(os.tmpdir(), updateState.debName || 'mem-monitor-update.deb');
+  updateInstallInFlight = true;
+  try {
+    setUpdateState({ status: 'downloading', installError: null });
+    await downloadFile(url, file);
+    const actual = await sha256File(file);
+    if (actual !== digest) throw new Error('checksum');
+    setUpdateState({ status: 'installing' });
+    await runDpkgInstall(file);
+    setUpdateState({ status: 'installed', installError: null });
+  } catch (error) {
+    const code = ['download', 'checksum', 'denied', 'timeout', 'failed'].includes(error.message)
+      ? error.message
+      : 'failed';
+    if (code === 'failed') console.error('Update install failed:', error.message);
+    setUpdateState({ status: 'available', installError: code });
+  } finally {
+    updateInstallInFlight = false;
+    fs.promises.rm(file, { force: true }).catch(() => {});
+  }
+  return updatePayload();
+}
+
 function checkForUpdates({ manual = false } = {}) {
   if (!manual && !config.checkUpdates) return Promise.resolve(updatePayload());
   if (updateState.status === 'checking') return Promise.resolve(updatePayload());
@@ -246,12 +417,19 @@ function checkForUpdates({ manual = false } = {}) {
     .then((release) => {
       if (requestId !== updateRequestSeq) return updatePayload();
       const available = isNewerVersion(release.version, currentVersion);
+      const deb = (release.assets || []).find((asset) => /\.deb$/i.test(asset.name));
+      const digest = deb && /^sha256:[0-9a-f]{64}$/i.test(deb.digest || '') ? deb.digest : null;
       setUpdateState({
         status: available ? 'available' : 'up-to-date',
         currentVersion,
         latestVersion: release.version,
         releaseName: release.name,
         releaseUrl: release.url,
+        debUrl: available && deb ? deb.url : null,
+        debName: available && deb ? deb.name : null,
+        debDigest: available ? digest : null,
+        canInstall: Boolean(available && IS_DEB_INSTALL && deb && digest),
+        installError: null,
         checkedAt: Date.now(),
         error: null,
       });
@@ -899,6 +1077,14 @@ ipcMain.handle('set-autostart', (_event, enabled) => {
 ipcMain.handle('get-update', () => updatePayload());
 ipcMain.handle('check-updates', () => checkForUpdates({ manual: true }));
 ipcMain.handle('open-release', (_event, url) => openReleasePage(url));
+ipcMain.handle('install-update', () => installUpdate());
+ipcMain.handle('restart-app', () => {
+  setImmediate(() => {
+    app.relaunch();
+    app.exit(0);
+  });
+  return true;
+});
 ipcMain.handle('get-reclaim-status', () => capabilities());
 ipcMain.handle('reclaim-cache', async (_event, mode) => {
   if (reclaimInFlight) return { ok: false, error: 'busy' };

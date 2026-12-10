@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('memAPI', {
   getUpdate: () => ipcRenderer.invoke('get-update'),
   checkUpdates: () => ipcRenderer.invoke('check-updates'),
   openReleasePage: (url) => ipcRenderer.invoke('open-release', url),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  restartApp: () => ipcRenderer.invoke('restart-app'),
   getReclaimStatus: () => ipcRenderer.invoke('get-reclaim-status'),
   reclaimCache: (mode) => ipcRenderer.invoke('reclaim-cache', mode),
 });
