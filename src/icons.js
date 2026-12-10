@@ -50,6 +50,10 @@ const BUNDLED_ICONS = {
   nextjs: 'nextjs.svg',
   'next-js': 'nextjs.svg',
   'next-server': 'nextjs.svg',
+  'next-build': 'nextjs.svg',
+  'next-dev': 'nextjs.svg',
+  'next-start': 'nextjs.svg',
+  'next-router-worker': 'nextjs.svg',
   dart: 'dart.svg',
   dartaotruntime: 'dart.svg',
   'dart-aot-runtime': 'dart.svg',
@@ -386,9 +390,12 @@ function candidateNames(proc) {
     }
   };
 
-  if (proc.exe) push(path.basename(proc.exe));
+  // 先看分组 key / 进程自身名称，再看可执行文件：Node、Python 启动的服务
+  // 可执行文件都是解释器，若 exe 优先会把 tsserver、next build 错认成 Node.js。
+  if (proc.key) push(proc.key.replace(/^script:/, ''));
   push(proc.comm);
   push(proc.name);
+  if (proc.exe) push(path.basename(proc.exe));
   return names;
 }
 
