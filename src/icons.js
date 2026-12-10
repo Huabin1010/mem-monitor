@@ -46,6 +46,13 @@ const BUNDLED_ICONS = {
   typescript: 'typescript.svg',
   tsserver: 'typescript.svg',
   'typescript-server': 'typescript.svg',
+  next: 'nextjs.svg',
+  nextjs: 'nextjs.svg',
+  'next-js': 'nextjs.svg',
+  'next-server': 'nextjs.svg',
+  dart: 'dart.svg',
+  dartaotruntime: 'dart.svg',
+  'dart-aot-runtime': 'dart.svg',
   vinext: 'vinext.png',
 };
 
@@ -285,23 +292,39 @@ function toDataUrl(file) {
   return result;
 }
 
+// 去掉版本括号与子命令后缀：Linux comm 只保留 15 个字符，
+// "next-server (v16.5.1)" 会变成 "next-server (v1"，"dart:analysis_s" 则带子命令。
+function cleanProcessName(value) {
+  return String(value)
+    .replace(/\s+\(v?[\d.]*\)?$/i, '')
+    .replace(/:.*$/, '')
+    .trim();
+}
+
 function candidateNames(proc) {
   const names = [];
   const push = (value) => {
     if (!value) return;
     const base = String(value).toLowerCase().trim();
     if (!base) return;
-    if (!names.includes(base)) names.push(base);
 
-    const stripped = base.replace(/-(stable|beta|dev|desktop|bin|linux|appimage)$/g, '');
-    if (stripped && stripped !== base && !names.includes(stripped)) names.push(stripped);
+    const candidates = [base];
+    const cleaned = cleanProcessName(base);
+    if (cleaned && cleaned !== base) candidates.push(cleaned);
 
-    for (const alias of ALIASES[base] || ALIASES[stripped] || []) {
-      if (!names.includes(alias)) names.push(alias);
-    }
+    for (const candidate of candidates) {
+      if (!names.includes(candidate)) names.push(candidate);
 
-    if ((base.startsWith('qemu-system') || base === 'qemu-kvm') && !names.includes('qemu')) {
-      names.push('qemu');
+      const stripped = candidate.replace(/-(stable|beta|dev|desktop|bin|linux|appimage)$/g, '');
+      if (stripped && stripped !== candidate && !names.includes(stripped)) names.push(stripped);
+
+      for (const alias of ALIASES[candidate] || ALIASES[stripped] || []) {
+        if (!names.includes(alias)) names.push(alias);
+      }
+
+      if ((candidate.startsWith('qemu-system') || candidate === 'qemu-kvm') && !names.includes('qemu')) {
+        names.push('qemu');
+      }
     }
   };
 

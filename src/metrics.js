@@ -36,6 +36,9 @@ const LABELS = {
   'mihomo-party': 'Mihomo',
   next: 'Next.js',
   'next-server': 'Next.js',
+  dart: 'Dart',
+  dartaotruntime: 'Dart',
+  flutter_tester: 'Flutter',
   vite: 'Vite',
   browserclaw: 'BrowserClaw',
   'ego-browser': 'Ego Browser',
@@ -168,6 +171,7 @@ function readCpuTemp() {
 function normalizeComm(comm) {
   return comm
     .replace(/\[[^\]]*\]/g, '')
+    .replace(/\s+\(v?[\d.]*\)?$/i, '')
     .replace(/:.*$/, '')
     .trim()
     .toLowerCase();
