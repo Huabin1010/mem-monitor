@@ -17,7 +17,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const https = require('https');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { sample } = require('./metrics');
 const { resolveLocale, translate, LOCALES } = require('./locales');
 const { resolveProcessIcon } = require('./icons');
@@ -29,6 +29,7 @@ const DEB_ROOT = '/opt/mem-monitor';
 const IS_DEB_INSTALL = __dirname === path.join(DEB_ROOT, 'src');
 const PKEXEC = '/usr/bin/pkexec';
 const DPKG = '/usr/bin/dpkg';
+const LAUNCHER = '/usr/bin/mem-monitor';
 const MAX_UPDATE_BYTES = 512 * 1024 * 1024;
 const GITHUB_REPO = 'Huabin1010/mem-monitor';
 const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
@@ -1080,7 +1081,16 @@ ipcMain.handle('open-release', (_event, url) => openReleasePage(url));
 ipcMain.handle('install-update', () => installUpdate());
 ipcMain.handle('restart-app', () => {
   setImmediate(() => {
-    app.relaunch();
+    if (IS_DEB_INSTALL) {
+      // app.relaunch() starts the bare Electron binary, which trips the AppArmor
+      // sandbox rules. Go through the packaged launcher once this process is gone.
+      spawn('/bin/sh', ['-c', `sleep 1; exec ${LAUNCHER}`], {
+        detached: true,
+        stdio: 'ignore',
+      }).unref();
+    } else {
+      app.relaunch();
+    }
     app.exit(0);
   });
   return true;
