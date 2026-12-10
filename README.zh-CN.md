@@ -27,7 +27,7 @@
 - **直接告诉你谁在占内存。** 按应用聚合所有子进程，一个开了 34 个渲染进程的浏览器只显示一行。
 - **和桌面风格一致。** 支持浅色、深色与跟随系统；在「跟随系统」模式下，桌面切换配色时面板会实时变色，无需重启。
 - **有新版本会告诉你。** 每天检查一次 GitHub Releases，发现新版本时显示带下载入口的提示；不会静默安装，自动检查也可以随时关闭。
-- **认识你常用的应用。** 读取 `.desktop` 里的真实图标，并为 TypeScript、Docker、[Vinext](https://vinext.dev) 以及基于 QEMU 的 Android 模拟器内置品牌图标。
+- **认识你常用的应用。** 读取 `.desktop` 里的真实图标，并为 TypeScript、Next.js、Dart、Electron、GNOME、WebKit、Docker、containerd、systemd、Deno、Bun、Node.js、Python、PostgreSQL、Redis、Cursor、微信、Android、NVIDIA、Snapcraft、Wayland、[Vinext](https://vinext.dev) 以及基于 QEMU 的 Android 模拟器内置品牌图标；前缀与别名匹配还会覆盖各类辅助进程、远程工具和脚本启动的服务。
 - **跟随你的语言。** 内置简体中文、繁體中文与 English，默认跟随系统语言。
 
 ## 截图
@@ -59,7 +59,7 @@
 
 - **悬浮球**：常驻置顶，显示内存占用百分比与压力等级，颜色随压力变化（绿 / 橙 / 红）；可拖动到任意位置并记住位置
 - **详情面板**
-  - `清理释放`：可回收缓存大小、内存占用 TOP 8。按应用聚合所有子进程 RSS，并显示应用真实图标；TypeScript、Docker、Vinext、基于 QEMU 的 Android 模拟器等没有桌面图标的进程使用内置品牌图标
+  - `清理释放`：可回收缓存大小、内存占用 TOP 列表。列表会填满面板剩余高度，并在列表内滚动查看更多；按应用聚合所有子进程 RSS，并显示应用真实图标。没有桌面图标的进程会使用内置品牌图标（TypeScript、Next.js、Dart、Electron、GNOME、WebKit、Docker、containerd、systemd、Deno、Bun、Node.js、Python、PostgreSQL、Redis、Cursor、微信、Android、NVIDIA、Snapcraft、Wayland、Vinext 与 QEMU 模拟器等）
   - `系统功能`：CPU 温度、已用内存、占用率、内存压力（PSI）、60 秒内存 / 缓存曲线、可用内存 / Swap / 缓存明细
 - **交互**：点击悬浮球展开；拖动悬浮球或面板标题栏移动窗口；点击外部或按 `Esc` 收起；`Ctrl+Shift+M` 全局切换；托盘菜单也能打开 / 收起面板；在所有虚拟桌面 / 工作区保持可见；仅作为托盘常驻应用，不占用左侧 Dock / 任务栏
 - **悬浮球尺寸**：默认比原始尺寸大 20%，可在「系统功能」里切换「小 / 中 / 大」，或按住 `Ctrl` 在悬浮球上滚动滚轮微调，尺寸保存在配置文件的 `pillScale`
@@ -192,7 +192,7 @@ ${XDG_CONFIG_HOME:-~/.config}/Memory Monitor/config.json
 - 「已用内存」= `MemTotal - MemAvailable`，与 GNOME 系统监视器口径一致，不含可回收缓存
 - TOP 列表的合计可以超过物理内存：多个进程共享的页会被各自统计，该列表用于相对排名，不是精确用量
 - 压力等级：低（默认）/ 中（占用 ≥ 80%、PSI full ≥ 0.5 或 PSI some ≥ 10）/ 高（占用 ≥ 92%、PSI full ≥ 5 或 PSI some ≥ 40）
-- 找不到对应图标的进程（如脚本型服务）会回退为名称首字母头像；TypeScript、Docker、Vinext 以及所有 `qemu-system-*` / `qemu-kvm` 进程使用内置品牌图标，因此 Android 模拟器即使可执行文件名与桌面图标名不一致也能显示 QEMU 图标
+- 找不到对应桌面图标的进程（如脚本型服务）会回退为名称首字母头像；TypeScript、Next.js、Dart、Electron、GNOME、WebKit、Docker、containerd、systemd、Deno、Bun、Node.js、Python、PostgreSQL、Redis、Cursor、微信、Android、NVIDIA、Snapcraft、Wayland、Vinext 以及所有 `qemu-system-*` / `qemu-kvm` 进程使用内置品牌图标，因此 Android 模拟器即使可执行文件名与桌面图标名不一致也能显示 QEMU 图标。前缀匹配会把 GNOME 组件（`gnome-shell`、`gsd-*`、`gvfs*`、`mutter` 等）、WebKit 子进程、Python / Node 脚本、NVIDIA 工具、Snap 守护进程和 Android 工具归到同一图标；`next-server (v1`、`dart:analysis_s` 这类带版本号或被截断的进程名会先归一化再匹配
 
 ## 目录结构
 

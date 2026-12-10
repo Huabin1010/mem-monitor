@@ -692,6 +692,34 @@ body[data-collapse-dir="down"] #btnCollapse {
   display: block;
 }
 
+/* 清理释放：顶部卡片固定，TOP 列表填满剩余高度并在列表内滚动 */
+
+#pane-clean.is-active {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#pane-clean .proc-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+#pane-clean .proc-list::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* 列表可滚动且未到底时，用底部渐隐提示还有更多内容 */
+
+#pane-clean .proc-list.is-scrollable:not(.is-at-end) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+
 /* 清理释放 */
 
 .reclaim {

@@ -319,6 +319,7 @@ function setTab(name) {
   }
   syncTabInk();
   if (name === 'system') requestAnimationFrame(() => drawChart(lastChartData));
+  if (name === 'clean') requestAnimationFrame(updateProcListFade);
 }
 
 function syncTabInk() {
@@ -330,10 +331,20 @@ function syncTabInk() {
   els.tabInk.style.width = `${rect.width}px`;
 }
 
+function updateProcListFade() {
+  const list = els.procList;
+  if (!list) return;
+  const scrollable = list.scrollHeight > list.clientHeight + 2;
+  const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+  list.classList.toggle('is-scrollable', scrollable);
+  list.classList.toggle('is-at-end', atEnd);
+}
+
 function renderProcesses(processes) {
   if (!i18n.dict || !Object.keys(i18n.dict).length) return;
   if (!Array.isArray(processes) || processes.length === 0) {
     els.procList.innerHTML = `<li class="proc-empty">${escapeHtml(t('proc.loading'))}</li>`;
+    updateProcListFade();
     return;
   }
   els.procList.innerHTML = processes
@@ -361,6 +372,7 @@ function renderProcesses(processes) {
       </li>`;
     })
     .join('');
+  updateProcListFade();
 }
 
 function render(next) {
@@ -759,6 +771,7 @@ function bindEvents() {
   $('btnCollapse').addEventListener('click', () => api.setMode('collapsed', false));
   $('btnRefresh').addEventListener('click', () => api.refresh());
   $('btnResetPos').addEventListener('click', () => api.resetPosition());
+  els.procList.addEventListener('scroll', updateProcListFade, { passive: true });
 
   if (els.btnClean) els.btnClean.addEventListener('click', () => openReclaimConfirm());
   if (els.btnCleanCancel) els.btnCleanCancel.addEventListener('click', closeReclaimConfirm);
@@ -890,6 +903,7 @@ function bindEvents() {
   window.addEventListener('resize', () => {
     syncTabInk();
     drawChart(lastChartData);
+    updateProcListFade();
   });
 
   api.onStats((next) => render(next));

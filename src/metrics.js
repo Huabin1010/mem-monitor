@@ -5,7 +5,8 @@ const path = require('path');
 const { DEFAULT_LOCALE, translate } = require('./locales');
 
 const PROC = '/proc';
-const TOP_N = 8;
+// 面板高度固定，列表自身滚动；取足够多分组把可视区域填满。
+const TOP_N = 32;
 
 // Brand names are language-neutral; a few generic process names are translated.
 const LABELS = {
@@ -39,6 +40,14 @@ const LABELS = {
   dart: 'Dart',
   dartaotruntime: 'Dart',
   flutter_tester: 'Flutter',
+  webkitwebproces: 'WebKit',
+  webkitwebprocess: 'WebKit',
+  webkitnetworkpr: 'WebKit',
+  webkitnetworkprocess: 'WebKit',
+  'containerd-shim': 'containerd',
+  gjs: 'GJS',
+  'browseros-claw-server': 'BrowserClaw',
+  'browseros-claw-': 'BrowserClaw',
   vite: 'Vite',
   browserclaw: 'BrowserClaw',
   'ego-browser': 'Ego Browser',

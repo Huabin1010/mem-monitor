@@ -39,8 +39,11 @@ Click the pill to expand a panel with per-app rankings, a 60-second trend and sy
   notice with a download link. It never installs anything silently, and the
   automatic check can be turned off.
 - **Knows your apps.** Reads real icons from `.desktop` files and ships built-in
-  brand icons for TypeScript, Next.js, Dart, Docker,
-  [Vinext](https://vinext.dev) and QEMU-based Android emulators.
+  brand icons for TypeScript, Next.js, Dart, Electron, GNOME, WebKit, Docker,
+  containerd, systemd, Deno, Bun, Node.js, Python, PostgreSQL, Redis, Cursor,
+  WeChat, Android, NVIDIA, Snapcraft, Wayland, [Vinext](https://vinext.dev) and
+  QEMU-based Android emulators. Prefix and alias matching also covers helper
+  processes, remote tooling and script-launched services.
 - **Speaks your language.** English, Simplified Chinese and Traditional Chinese,
   following the desktop locale by default.
 
@@ -74,10 +77,13 @@ The widget stays above other windows and restores its position on the next launc
 - **Corner pill** — percent ring plus pressure state, colored green / orange / red.
   Drag it anywhere; the position survives restarts.
 - **Detail panel**
-  - `Reclaim`: reclaimable cache size and the top 8 memory consumers, aggregated
+  - `Reclaim`: reclaimable cache size and the memory consumers list, which fills
+    the available panel height and scrolls inside the list. Usage is aggregated
     by application across child processes. Desktop icons are resolved from
-    `.desktop` files; apps such as TypeScript, Next.js, Dart, Docker, Vinext and
-    QEMU-based Android emulators use built-in brand icons.
+    `.desktop` files; apps without one fall back to built-in brand icons
+    (TypeScript, Next.js, Dart, Electron, GNOME, WebKit, Docker, containerd,
+    systemd, Deno, Bun, Node.js, Python, PostgreSQL, Redis, Cursor, WeChat,
+    Android, NVIDIA, Snapcraft, Wayland, Vinext and QEMU-based emulators).
   - `System`: CPU temperature, used memory, usage, Linux PSI memory pressure,
     a 60-second memory/cache chart, and available / swap / cache details.
 - **Interaction** — click the pill to expand; drag the pill or the panel header to
@@ -273,12 +279,17 @@ Notes:
   accounting.
 - Pressure levels: low (default) / medium (usage ≥ 80%, PSI full ≥ 0.5 or PSI
   some ≥ 10) / high (usage ≥ 92%, PSI full ≥ 5 or PSI some ≥ 40).
-- Processes without a matching icon (for example script services) fall back to a
-  letter avatar. Built-in brand icons cover TypeScript, Next.js, Dart, Docker,
-  Vinext and all `qemu-system-*` / `qemu-kvm` processes, so Android emulators get
-  the QEMU icon even though their executable name differs from the desktop icon
-  name. Versioned and truncated kernel names such as `next-server (v1` and
-  `dart:analysis_s` are normalized before matching.
+- Processes without a matching desktop icon (for example script services) fall
+  back to a letter avatar. Built-in brand icons cover TypeScript, Next.js, Dart,
+  Electron, GNOME, WebKit, Docker, containerd, systemd, Deno, Bun, Node.js,
+  Python, PostgreSQL, Redis, Cursor, WeChat, Android, NVIDIA, Snapcraft,
+  Wayland, Vinext and all `qemu-system-*` / `qemu-kvm` processes, so Android
+  emulators get the QEMU icon even though their executable name differs from the
+  desktop icon name. Prefix matching groups GNOME components (`gnome-shell`,
+  `gsd-*`, `gvfs*`, `mutter`, ...), WebKit subprocesses, Python/Node scripts,
+  NVIDIA tools, Snap daemons and Android tools under one icon. Versioned and
+  truncated kernel names such as `next-server (v1` and `dart:analysis_s` are
+  normalized before matching.
 
 ## Project structure
 

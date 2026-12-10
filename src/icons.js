@@ -53,8 +53,57 @@ const BUNDLED_ICONS = {
   dart: 'dart.svg',
   dartaotruntime: 'dart.svg',
   'dart-aot-runtime': 'dart.svg',
+  electron: 'electron.svg',
+  gnome: 'gnome.svg',
+  deno: 'deno.svg',
+  bun: 'bun.svg',
+  node: 'nodejs.svg',
+  nodejs: 'nodejs.svg',
+  python: 'python.svg',
+  python3: 'python.svg',
+  postgres: 'postgresql.svg',
+  postgresql: 'postgresql.svg',
+  redis: 'redis.svg',
+  'redis-server': 'redis.svg',
+  containerd: 'containerd.svg',
+  systemd: 'systemd.svg',
+  wayland: 'wayland.svg',
+  xwayland: 'wayland.svg',
+  wechat: 'wechat.svg',
+  android: 'android.svg',
+  adb: 'android.svg',
+  nvidia: 'nvidia.svg',
+  snap: 'snapcraft.svg',
+  snapd: 'snapcraft.svg',
+  snapcraft: 'snapcraft.svg',
+  cursor: 'cursor.svg',
   vinext: 'vinext.png',
 };
+
+// 同一品牌下大量子进程/守护进程共享一个图标（按名称前缀匹配）
+const BUNDLED_PREFIXES = [
+  ['gnome-shell', 'gnome.svg'],
+  ['gnome-session', 'gnome.svg'],
+  ['gnome-keyring', 'gnome.svg'],
+  ['gvfs', 'gnome.svg'],
+  ['gsd-', 'gnome.svg'],
+  ['gjs', 'gnome.svg'],
+  ['goa-', 'gnome.svg'],
+  ['mutter', 'gnome.svg'],
+  ['evolution-', 'gnome.svg'],
+  ['localsearch', 'gnome.svg'],
+  ['at-spi', 'gnome.svg'],
+  ['gdm', 'gnome.svg'],
+  ['systemd', 'systemd.svg'],
+  ['containerd', 'containerd.svg'],
+  ['webkit', 'webkit.svg'],
+  ['python', 'python.svg'],
+  ['node', 'nodejs.svg'],
+  ['nvidia', 'nvidia.svg'],
+  ['snapd', 'snapcraft.svg'],
+  ['adb', 'android.svg'],
+  ['wx', 'wechat.svg'],
+];
 
 // 进程名与桌面图标名不一致时的补充映射
 const ALIASES = {
@@ -70,6 +119,15 @@ const ALIASES = {
   tsserver: ['typescript'],
   'typescript-server': ['typescript'],
   'cursor-byok-des': ['cursor-byok-desktop'],
+  'cursor-remote': ['cursor'],
+  fwupd: ['org.freedesktop.fwupd'],
+  mihomo: ['mihomo-party'],
+  'browseros-claw-server': ['browserclaw'],
+  'browseros-claw-': ['browserclaw'],
+  'easytier-core': ['easytier-gui'],
+  'keep-rustdesk-d': ['rustdesk'],
+  'keep-rustdesk-daemon': ['rustdesk'],
+  'chrome-sandbox': ['google-chrome'],
 };
 
 const STOP_TOKENS = new Set([
@@ -342,6 +400,15 @@ function bundledIconFile(names) {
   return null;
 }
 
+function bundledPrefixFile(names) {
+  for (const name of names) {
+    for (const [prefix, file] of BUNDLED_PREFIXES) {
+      if (name.startsWith(prefix)) return path.join(ASSET_ICON_DIR, file);
+    }
+  }
+  return null;
+}
+
 /**
  * 解析进程分组的应用图标，返回 data URL；无法解析时返回 null（界面回退为字母头像）。
  */
@@ -383,6 +450,10 @@ function resolveProcessIcon(proc) {
   if (iconRef) {
     const file = findIconFile(iconRef);
     dataUrl = toDataUrl(file);
+  }
+  if (!dataUrl) {
+    const prefixed = bundledPrefixFile(names);
+    if (prefixed) dataUrl = toDataUrl(prefixed);
   }
   resolvedByKey.set(proc.key, dataUrl);
   return dataUrl;

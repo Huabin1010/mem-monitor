@@ -153,7 +153,7 @@ ${baseStyles}
         : 'Live usage, PSI pressure and the top memory consumers in a corner pill. Click to expand — no dashboard, no root, no noise.'}</p>
       <div class="chips">
         <span class="chip">${zh ? '实时 PSI' : 'Real-time PSI'}</span>
-        <span class="chip">${zh ? '占用 TOP 8' : 'Top 8 apps'}</span>
+        <span class="chip">${zh ? '占用 TOP' : 'Top apps'}</span>
         <span class="chip">${zh ? '简体 / 繁体 / EN' : 'EN / 简中 / 繁中'}</span>
         <span class="chip">${zh ? '始终置顶' : 'Always on top'}</span>
       </div>
