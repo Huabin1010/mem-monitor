@@ -11,6 +11,7 @@ const on = (channel, callback) => {
 contextBridge.exposeInMainWorld('memAPI', {
   onStats: (callback) => on('stats', callback),
   onMode: (callback) => on('mode', callback),
+  onCollapseDir: (callback) => on('collapse-dir', callback),
   onConfig: (callback) => on('config', callback),
   onIcons: (callback) => on('icons', callback),
   onAnim: (callback) => on('anim', callback),

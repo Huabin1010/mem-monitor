@@ -83,7 +83,9 @@ The widget stays above other windows and restores its position on the next launc
 - **Interaction** — click the pill to expand; drag the pill or the panel header to
   move the window; click outside or press `Esc` to collapse; `Ctrl+Shift+M` toggles
   globally; the tray menu can also open / collapse the panel. The window stays on
-  all workspaces and does not appear in the Dock or taskbar.
+  all workspaces and does not appear in the Dock or taskbar. The collapse arrow
+  follows the real fold direction: it points down when the panel grew upwards from
+  a pill near the bottom of the screen, and up when the panel grew downwards.
 - **Pill size** — 20% larger than the original by default. Pick small / medium /
   large in `System`, or hold `Ctrl` and scroll on the pill. The value is stored as
   `pillScale` in the config file.
@@ -91,11 +93,12 @@ The widget stays above other windows and restores its position on the next launc
   `System` → `Language`; the choice is stored as `language` in the config file.
 - **Light, dark or system theme** — follows the desktop color scheme by default.
   Pick `Light` or `Dark` in `System` → `Theme`; the choice is stored as `theme`.
-- **Update checks** — checks GitHub once a day and shows a notice with a download
-  link when a new release exists. Nothing is installed silently: the button opens
-  the release page. Turn automatic checks off in `System` → `Automatic update
-  checks` (stored as `checkUpdates`); a manual check is always available from the
-  panel or the tray menu.
+- **Update checks** — checks GitHub once a day and shows a dismissible notice with
+  an `Update` button when a new release exists. Nothing is installed silently: the
+  button downloads the package, verifies it, and installs it on request. Turn
+  automatic checks off in `System` → `Automatic update checks` (stored as
+  `checkUpdates`); a manual check is always available from the panel or the tray
+  menu.
 - **Smooth transitions** — the window scales frame by frame; content fades up once the
   shell is nearly grown, and collapsing fades out before dropping back to the pill, so
   text never squeezes mid-animation.

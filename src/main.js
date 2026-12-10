@@ -570,6 +570,19 @@ function boundsFor(nextMode) {
   return nextMode === 'expanded' ? expandedBounds(anchor) : collapsedBounds(anchor);
 }
 
+// 面板可能向下展开（悬浮球在屏幕上方）或向上展开（悬浮球在下方），
+// 收起按钮的箭头要朝着窗口实际缩回的那条边。
+function collapseDirection() {
+  const anchor = getAnchor();
+  const expanded = expandedBounds(anchor);
+  const collapsed = collapsedBounds(anchor);
+  return { vertical: Math.abs(expanded.y - collapsed.y) <= 1 ? 'up' : 'down' };
+}
+
+function sendCollapseDir() {
+  send('collapse-dir', collapseDirection());
+}
+
 function cancelBoundsAnim() {
   if (boundsAnim) {
     clearInterval(boundsAnim.timer);
@@ -638,6 +651,7 @@ function resetAnchor() {
   config.anchorTop = -1;
   saveConfig();
   if (win && !win.isDestroyed()) win.setBounds(boundsFor(mode), false);
+  sendCollapseDir();
   refreshTrayMenu();
 }
 
@@ -666,7 +680,10 @@ function stopDrag(persist) {
   const wasActive = drag.active;
   drag = null;
   debugLog('drag-end persist=', persist, 'active=', wasActive);
-  if (persist && wasActive) persistAnchor();
+  if (persist && wasActive) {
+    persistAnchor();
+    if (mode === 'expanded') sendCollapseDir();
+  }
   return wasActive;
 }
 
@@ -708,6 +725,7 @@ function setMode(nextMode, { focus = true } = {}) {
   refreshTrayMenu();
 
   if (nextMode === 'expanded') {
+    sendCollapseDir();
     send('mode', 'expanded');
     send('anim', { type: 'expand' });
     if (focus) {
@@ -1035,6 +1053,7 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => {
     send('i18n', i18nPayload());
     if (lastStats) send('stats', lastStats);
+    sendCollapseDir();
     send('mode', mode);
     send('config', { ...config });
     send('theme', themePayload());
@@ -1046,6 +1065,7 @@ function createWindow() {
   const reapplyBounds = () => {
     finishBoundsAnim();
     if (win && !win.isDestroyed()) win.setBounds(boundsFor(mode), false);
+    sendCollapseDir();
   };
   screen.on('display-metrics-changed', reapplyBounds);
   screen.on('display-added', reapplyBounds);

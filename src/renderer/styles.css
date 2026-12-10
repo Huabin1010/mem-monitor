@@ -513,6 +513,24 @@ body.mode-expanded .pill {
   height: 14px;
 }
 
+/* 收起按钮的箭头朝向窗口缩回的那条边，hover 时朝同方向轻推 */
+#btnCollapse svg {
+  transform: rotate(var(--collapse-rot, 0deg));
+  transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+body[data-collapse-dir="down"] #btnCollapse {
+  --collapse-rot: 180deg;
+}
+
+#btnCollapse:hover svg {
+  transform: rotate(var(--collapse-rot, 0deg)) translateY(-1.5px);
+}
+
+#btnCollapse:active svg {
+  transform: rotate(var(--collapse-rot, 0deg)) translateY(-0.5px) scale(0.9);
+}
+
 /* ---------- 更新提示 ---------- */
 
 .update-bar {

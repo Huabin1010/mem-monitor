@@ -280,6 +280,12 @@ function applyMode(mode) {
   }
 }
 
+// 面板向上展开时收起是向下的，按钮箭头跟随窗口实际缩回的方向。
+function applyCollapseDir(payload) {
+  const dir = payload && payload.vertical === 'down' ? 'down' : 'up';
+  if (els.body.dataset.collapseDir !== dir) els.body.dataset.collapseDir = dir;
+}
+
 let justCollapsedTimer = 0;
 function applyAnim(payload) {
   const type = payload && payload.type;
@@ -888,6 +894,7 @@ function bindEvents() {
 
   api.onStats((next) => render(next));
   api.onMode((mode) => applyMode(mode));
+  if (api.onCollapseDir) api.onCollapseDir((payload) => applyCollapseDir(payload));
   api.onAnim((payload) => applyAnim(payload));
   api.onI18n((payload) => applyI18n(payload));
   api.onTheme((payload) => applyTheme(payload));
