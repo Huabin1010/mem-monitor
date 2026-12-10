@@ -5,6 +5,7 @@ const {
   BrowserWindow,
   Tray,
   Menu,
+  dialog,
   ipcMain,
   nativeImage,
   nativeTheme,
@@ -811,6 +812,45 @@ function autostartFile() {
   return path.join(os.homedir(), '.config', 'autostart', 'mem-monitor.desktop');
 }
 
+function executableFile(file) {
+  try {
+    if (!fs.statSync(file).isFile()) return false;
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Prefer the packaged launcher: it sets the ozone hint and decides whether the
+// sandbox needs disabling. Starting the bare Electron binary works too, but it
+// has to repeat those decisions here and breaks when the install layout changes.
+function autostartCommand() {
+  const candidates = [];
+  if (IS_DEB_INSTALL) candidates.push(LAUNCHER);
+  candidates.push(path.join(ROOT, 'bin', 'mem-monitor'));
+  for (const candidate of candidates) {
+    if (executableFile(candidate)) return `"${candidate}"`;
+  }
+  return `env ELECTRON_OZONE_PLATFORM_HINT=x11 "${process.execPath}" "${app.getAppPath()}" --ozone-platform=x11`;
+}
+
+// Repoint an existing entry after the app moves between a git checkout, a user
+// install and the deb package; otherwise login keeps launching a stale copy.
+function repairAutostartEntry() {
+  const file = autostartFile();
+  try {
+    if (!fs.existsSync(file)) return;
+    const expected = `Exec=${autostartCommand()}`;
+    const raw = fs.readFileSync(file, 'utf8');
+    if (raw.split('\n').includes(expected)) return;
+    setAutostart(true);
+    debugLog('autostart entry repointed');
+  } catch (error) {
+    console.error('Failed to repair autostart entry:', error);
+  }
+}
+
 function autostartEnabled() {
   return fs.existsSync(autostartFile());
 }
@@ -831,7 +871,7 @@ function setAutostart(enabled) {
     'Type=Application',
     `Name=${T('app.name')}`,
     `Comment=${T('autostart.comment')}`,
-    `Exec=env ELECTRON_OZONE_PLATFORM_HINT=x11 "${process.execPath}" "${app.getAppPath()}" --ozone-platform=x11`,
+    `Exec=${autostartCommand()}`,
     'Terminal=false',
     'StartupNotify=false',
     'X-GNOME-Autostart-enabled=true',
@@ -1080,17 +1120,80 @@ ipcMain.handle('get-update', () => updatePayload());
 ipcMain.handle('check-updates', () => checkForUpdates({ manual: true }));
 ipcMain.handle('open-release', (_event, url) => openReleasePage(url));
 ipcMain.handle('install-update', () => installUpdate());
+function restartLogPath() {
+  return path.join(app.getPath('userData'), 'restart.log');
+}
+
+// The relaunch must not use app.relaunch(): Electron marks the child with
+// NO_NEW_PRIVS, which strips the setuid bit off chrome-sandbox. Chromium then
+// aborts on startup (SIGTRAP), and the desktop reports the app as crashed.
+// Spawn the launcher ourselves instead, after this process is really gone.
+function restartCommand() {
+  const candidates = [];
+  if (IS_DEB_INSTALL) candidates.push(LAUNCHER);
+  candidates.push(path.join(ROOT, 'bin', 'mem-monitor'));
+  for (const candidate of candidates) {
+    if (executableFile(candidate)) return { command: candidate, args: [] };
+  }
+  return { command: process.execPath, args: process.argv.slice(1) };
+}
+
+function scheduleRelaunch() {
+  const { command, args } = restartCommand();
+  const logFile = restartLogPath();
+  let fd = null;
+  try {
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    fd = fs.openSync(logFile, 'a');
+    fs.writeSync(
+      fd,
+      `[${new Date().toISOString()}] restart ${app.getVersion()}: ${command} ${args.join(' ')}\n`
+    );
+  } catch (error) {
+    console.error('Failed to open restart log:', error);
+  }
+
+  const script = [
+    'unset ELECTRON_RUN_AS_NODE ELECTRON_NO_ATTACH_CONSOLE',
+    'i=0',
+    'while kill -0 "$PPID" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done',
+    'exec "$@"',
+  ].join('; ');
+
+  try {
+    const child = spawn('/bin/sh', ['-c', script, 'mem-monitor-relaunch', command, ...args], {
+      detached: true,
+      stdio: ['ignore', fd === null ? 'ignore' : fd, fd === null ? 'ignore' : fd],
+    });
+    child.on('error', (error) => {
+      console.error('Failed to relaunch:', error);
+      try {
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] spawn error: ${error.message}\n`);
+      } catch {
+        // 日志不可写时只能放弃
+      }
+    });
+    child.unref();
+    return true;
+  } catch (error) {
+    console.error('Failed to relaunch:', error);
+    return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // 已经关闭
+      }
+    }
+  }
+}
+
 ipcMain.handle('restart-app', () => {
   setImmediate(() => {
-    if (IS_DEB_INSTALL) {
-      // app.relaunch() starts the bare Electron binary, which trips the AppArmor
-      // sandbox rules. Go through the packaged launcher once this process is gone.
-      spawn('/bin/sh', ['-c', `sleep 1; exec ${LAUNCHER}`], {
-        detached: true,
-        stdio: 'ignore',
-      }).unref();
-    } else {
-      app.relaunch();
+    if (!scheduleRelaunch()) {
+      dialog.showErrorBox(T('restart.failed.title'), T('restart.failed.body'));
+      return;
     }
     app.exit(0);
   });
@@ -1130,6 +1233,7 @@ app.whenReady().then(() => {
   if (!config.checkUpdates) updateState.status = 'disabled';
   createWindow();
   createTray();
+  repairAutostartEntry();
   scheduleUpdateChecks();
   nativeTheme.on('updated', () => {
     if (config.theme === 'auto') applyTheme();

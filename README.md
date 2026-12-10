@@ -244,6 +244,11 @@ page. Checks run shortly after launch and then once a day; set `checkUpdates` to
 `false` to disable the automatic check. Manual checks from `System` → `Check now`
 or the tray menu keep working.
 
+A restart waits for the old process to exit and then starts the packaged
+launcher again, so the setuid sandbox keeps working and no crash dialog appears.
+If the new process cannot be started, the reason is appended to `restart.log`
+next to `config.json` (`~/.config/Memory Monitor`).
+
 ## Data sources
 
 | Metric | Source |
