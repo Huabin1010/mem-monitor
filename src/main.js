@@ -873,7 +873,32 @@ function autostartEnabled() {
   return fs.existsSync(autostartFile());
 }
 
+// 用户关闭面板不会改变“开机自启”的意愿，只有主动关掉开关或执行退出才记录，
+// 记在 ~/.config/Memory Monitor/ 而不是 ~/.config/autostart，避免被手动清理自启项时误删。
+function autostartStateFile() {
+  return path.join(app.getPath('userData'), 'autostart.json');
+}
+
+function autostartWanted() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(autostartStateFile(), 'utf8'));
+    return typeof raw.enabled === 'boolean' ? raw.enabled : null;
+  } catch {
+    return null;
+  }
+}
+
+function setAutostartWanted(enabled) {
+  try {
+    fs.mkdirSync(path.dirname(autostartStateFile()), { recursive: true });
+    fs.writeFileSync(autostartStateFile(), `${JSON.stringify({ enabled }, null, 2)}\n`);
+  } catch (error) {
+    console.error('Failed to save autostart preference:', error);
+  }
+}
+
 function setAutostart(enabled) {
+  setAutostartWanted(enabled);
   const file = autostartFile();
   if (!enabled) {
     try {
@@ -967,6 +992,13 @@ function updateConfig(key, value) {
 }
 
 function createTray() {
+  // GNOME AppIndicator 用窗口的 icon / StartupWMClass 把托盘项和桌面入口关联起来；
+  // 不显式设置时 Electron 的默认类名会关联到一个不存在的 .desktop，导致托盘项空白。
+  try {
+    app.setDesktopName('mem-monitor.desktop');
+  } catch (error) {
+    console.error('Failed to set desktop file name:', error);
+  }
   try {
     const image = nativeImage.createFromPath(path.join(ROOT, 'assets', 'tray.png'));
     tray = new Tray(image);
@@ -994,7 +1026,7 @@ function createWindow() {
     show: false,
     hasShadow: false,
     acceptFirstMouse: true,
-    icon: path.join(ROOT, 'assets', 'icon.png'),
+    icon: nativeImage.createFromPath(path.join(ROOT, 'assets', 'icon.png')),
     title: T('app.name'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -1243,7 +1275,12 @@ ipcMain.handle('reclaim-cache', async (_event, mode) => {
 });
 
 app.on('second-instance', () => {
-  setMode('expanded');
+  // 开机时自动启动和用户点击图标几乎同时发生时，不会再冒出第二个悬浮球
+  if (win && !win.isDestroyed()) {
+    win.show();
+    win.setAlwaysOnTop(true, 'screen-saver');
+  }
+  if (mode === 'expanded') setMode('collapsed');
 });
 
 app.whenReady().then(() => {
@@ -1253,6 +1290,7 @@ app.whenReady().then(() => {
   if (!config.checkUpdates) updateState.status = 'disabled';
   createWindow();
   createTray();
+  if (autostartWanted() === true && !autostartEnabled()) setAutostart(true);
   repairAutostartEntry();
   scheduleUpdateChecks();
   nativeTheme.on('updated', () => {
