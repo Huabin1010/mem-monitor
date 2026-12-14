@@ -9,7 +9,9 @@ while [[ -L "$SOURCE" ]]; do
   [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
 done
 ROOT="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
-ELECTRON="$ROOT/node_modules/.bin/electron"
+ELECTRON="$ROOT/node_modules/electron/dist/electron"
+# Fall back to the CLI wrapper for older installs that lack the binary path.
+[[ -x "$ELECTRON" ]] || ELECTRON="$ROOT/node_modules/.bin/electron"
 
 if [[ ! -x "$ELECTRON" ]]; then
   echo 'Electron is not installed. Run npm install in the project directory first.' >&2
