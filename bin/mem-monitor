@@ -9,13 +9,57 @@ while [[ -L "$SOURCE" ]]; do
   [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
 done
 ROOT="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
-ELECTRON="$ROOT/node_modules/electron/dist/electron"
-# Fall back to the CLI wrapper for older installs that lack the binary path.
-[[ -x "$ELECTRON" ]] || ELECTRON="$ROOT/node_modules/.bin/electron"
 
+# Run the Electron binary directly: node_modules/.bin/electron is a Node CLI
+# wrapper that needs `node` on PATH, which login sessions do not have.
+ELECTRON="$ROOT/node_modules/electron/dist/electron"
+[[ -x "$ELECTRON" ]] || ELECTRON="$ROOT/node_modules/.bin/electron"
 if [[ ! -x "$ELECTRON" ]]; then
   echo 'Electron is not installed. Run npm install in the project directory first.' >&2
   exit 1
+fi
+if [[ ! -f "$ROOT/package.json" || ! -d "$ROOT/src" ]]; then
+  echo "mem-monitor: invalid app root: $ROOT" >&2
+  exit 1
+fi
+
+# Launched from a .desktop entry at login there is no terminal to read stderr,
+# so failures would vanish silently. Keep a small rotating log under the user
+# state directory instead.
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/mem-monitor"
+LOG_FILE="$LOG_DIR/launcher.log"
+if mkdir -p "$LOG_DIR" 2>/dev/null; then
+  size=$(stat -c%s "$LOG_FILE" 2>/dev/null || echo 0)
+  if (( size > 262144 )); then
+    mv -f "$LOG_FILE" "$LOG_FILE.1" 2>/dev/null || true
+  fi
+  exec >>"$LOG_FILE" 2>&1
+fi
+log() { echo "[$(date -Is)] $*"; }
+
+# Wait for the graphical session when started from a login entry (or with no
+# display at all): autostart entries may run before Wayland/XWayland and the
+# user bus are ready. Bound the wait so a broken session never hangs forever.
+is_autostart=0
+if [[ "${MEM_MONITOR_AUTOSTART:-}" == "1" || "${1:-}" == "--autostart" || -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+  is_autostart=1
+fi
+if [[ "$is_autostart" == "1" ]]; then
+  log "autostart wait: DISPLAY=${DISPLAY:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} DBUS=${DBUS_SESSION_BUS_ADDRESS:-}"
+  deadline=$((SECONDS + 15))
+  until (( SECONDS >= deadline )); do
+    bus="${DBUS_SESSION_BUS_ADDRESS:-}"
+    if [[ -n "$bus" && "$bus" == unix:path=* ]]; then
+      [[ -S "${bus#unix:path=}" ]] && bus=ok
+    else
+      bus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+      [[ -S "$bus" ]] || bus=""
+    fi
+    if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" && -n "$bus" ]]; then
+      break
+    fi
+    sleep 0.2
+  done
 fi
 
 # Must be set before Electron starts: the Wayland compositor ignores window positions otherwise.
@@ -30,4 +74,10 @@ if [[ ! -u "$SANDBOX" ]]; then
   ARGS+=(--no-sandbox)
 fi
 
-exec "$ELECTRON" "$ROOT" "${ARGS[@]}" "$@"
+log "exec $ELECTRON $ROOT ${ARGS[*]}"
+set +e
+"$ELECTRON" "$ROOT" "${ARGS[@]}" "$@"
+status=$?
+set -e
+log "exit status=$status"
+exit "$status"

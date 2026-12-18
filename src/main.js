@@ -109,7 +109,8 @@ app.commandLine.appendSwitch('enable-transparent-visuals');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
-  app.quit();
+  // 已在运行（例如开机自启和用户点击图标同时发生）：唤起现有窗口后正常退出
+  app.on('ready', () => app.exit(0));
 }
 
 const DEBUG = process.env.MEM_MONITOR_DEBUG === '1';
@@ -858,10 +859,20 @@ function autostartCommand() {
 function repairAutostartEntry() {
   const file = autostartFile();
   try {
-    if (!fs.existsSync(file)) return;
+    const wanted = autostartWanted();
+    const exists = fs.existsSync(file);
+    // 偏好说开启但入口丢失：重建，保证 autostart.json 与 .desktop 始终一致
+    if (wanted === true && !exists) {
+      setAutostart(true);
+      debugLog('autostart entry restored');
+      return;
+    }
+    if (!exists) return;
     const expected = `Exec=${autostartCommand()}`;
     const raw = fs.readFileSync(file, 'utf8');
     if (raw.split('\n').includes(expected)) return;
+    // 入口存在但指向旧位置：按偏好决定是否重写（未记录偏好时视为开启，沿用旧行为）
+    if (wanted === false) return;
     setAutostart(true);
     debugLog('autostart entry repointed');
   } catch (error) {
@@ -872,6 +883,9 @@ function repairAutostartEntry() {
 function autostartEnabled() {
   return fs.existsSync(autostartFile());
 }
+
+// 单一事实源：autostart.json 记录用户意愿；~/.config/autostart/mem-monitor.desktop
+// 是派生状态。启动时 repairAutostartEntry 会把两者对齐。
 
 // 用户关闭面板不会改变“开机自启”的意愿，只有主动关掉开关或执行退出才记录，
 // 记在 ~/.config/Memory Monitor/ 而不是 ~/.config/autostart，避免被手动清理自启项时误删。
@@ -1290,8 +1304,8 @@ app.whenReady().then(() => {
   if (!config.checkUpdates) updateState.status = 'disabled';
   createWindow();
   createTray();
-  if (autostartWanted() === true && !autostartEnabled()) setAutostart(true);
   repairAutostartEntry();
+  if (DEBUG) debugLog('autostart', autostartEnabled(), autostartWanted());
   scheduleUpdateChecks();
   nativeTheme.on('updated', () => {
     if (config.theme === 'auto') applyTheme();
